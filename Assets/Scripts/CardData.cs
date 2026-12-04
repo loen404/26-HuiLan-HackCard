@@ -1,0 +1,48 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+/// <summary>
+/// 一张卡牌的“设计数据”，不是战斗中那张被打出去的牌。
+///
+/// ScriptableObject 是 Unity 的数据资产：它不挂在场景物体上，
+/// 而是在 Project 窗口里变成一个可以点开编辑的文件。
+/// 例如“端口扫描”只需要一份数据，很多地方都可以引用同一份。
+///
+/// 在 Unity 菜单选择 Assets → Create → Hack Card Game → Card Data 即可新建一张卡。
+/// </summary>
+[CreateAssetMenu(fileName = "NewCard", menuName = "Hack Card Game/Card Data")]
+public class CardData : ScriptableObject
+{
+    [Header("基础信息")]
+
+    [Tooltip("显示给玩家看的卡牌名字，例如“端口扫描”。")]
+    public string cardName = "新卡牌";
+
+    [TextArea(2, 5)]
+    [Tooltip("显示给玩家看的效果说明。")]
+    public string description = "";
+
+    [Tooltip("卡牌品质。普通是白卡，稀有是蓝卡，传说是金卡。新建卡牌时默认是普通。")]
+    public CardRarity rarity = CardRarity.Common;
+
+    [Header("打出消耗")]
+
+    [Tooltip("打出这张牌需要消耗的算力。")]
+    public int computeCost = 1;
+
+    [Tooltip("打出这张牌需要消耗的带宽。")]
+    public int bandwidthCost = 1;
+
+    [Header("数值")]
+
+    [Tooltip("这张牌造成的伤害。0 表示这张牌不造成伤害。")]
+    public int damage = 0;
+
+    [Tooltip("这张牌提供的防御（护盾）。0 表示这张牌不加护盾。")]
+    public int defense = 0;
+
+    [Header("词条")]
+
+    [Tooltip("这张牌带有的词条。可以空着，也可以选多个。")]
+    public List<CardTag> tags = new List<CardTag>();
+}
