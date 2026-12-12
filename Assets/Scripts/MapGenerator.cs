@@ -2,142 +2,205 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// 爬塔地图生成器。挂在场景里的一个空物体上，游戏开始时自动生成一整张地图，
-/// 并把每一层的节点类型打印到控制台，方便检查生成结果。
+/// 一个区域的地图设置。每个区域的节点数、开头保护的节点数、各类节点的权重都可能不同，所以单独放在这个类里。
+/// [System.Serializable] 让 Unity 在 Inspector 里显示这些字段。这个类不继承 MonoBehaviour，只保存数据。
+/// </summary>
+[System.Serializable]
+public class SectorSettings
+{
+    [Tooltip("这个区域一共有多少个节点，包括最后一个 Boss。")]
+    public int nodeCount;
+
+    [Tooltip("开头有几个节点只能是普通战斗或未知事件。区域 1 设为 3，其他区域设为 1。第 1 个节点无论如何都受这个限制。")]
+    public int safeOpeningNodeCount;
+
+    [Tooltip("普通战斗的权重。四种权重加起来是总权重，某种节点的概率等于它的权重除以总权重。")]
+    public int battleWeight;
+
+    [Tooltip("精英战斗的权重。开头保护的节点会把它当作 0，不会被抽到。")]
+    public int eliteWeight;
+
+    [Tooltip("未知事件的权重。")]
+    public int eventWeight;
+
+    [Tooltip("休息区的权重。开头保护的节点会把它当作 0，不会被抽到。")]
+    public int restWeight;
+}
+
+/// <summary>
+/// 爬塔地图生成器。挂在 MapManager 空物体上，游戏开始时生成整张地图（三个区域，共 26 个节点），
+/// 并把每个区域的节点类型打印到控制台。
 /// </summary>
 public class MapGenerator : MonoBehaviour
 {
-    [Header("地图大小")]
+    // 整张地图一共有几个区域。区域数量固定为 3，所以用常量，不放进 Inspector。
+    public const int TotalSectorCount = 3;
 
-    [Tooltip("地图一共有多少层，包括第一层和最后一层的 Boss 层。")]
-    public int totalFloors = 15;
+    [Header("区域 1：7 个节点，前 3 个节点不会是精英或休息区")]
+    public SectorSettings sector1Settings = new SectorSettings
+    {
+        nodeCount = 7,
+        safeOpeningNodeCount = 3,
+        battleWeight = 60,
+        eliteWeight = 10,
+        eventWeight = 20,
+        restWeight = 10
+    };
 
-    [Tooltip("每一层有多少个节点。最后一层固定只有 1 个 Boss，不受这个数值影响。")]
-    public int nodesPerFloor = 4;
+    [Header("区域 2：9 个节点")]
+    public SectorSettings sector2Settings = new SectorSettings
+    {
+        nodeCount = 9,
+        safeOpeningNodeCount = 1,
+        battleWeight = 50,
+        eliteWeight = 20,
+        eventWeight = 20,
+        restWeight = 10
+    };
 
-    [Header("中间层节点权重")]
+    [Header("区域 3：10 个节点，最后一个是大 Boss")]
+    public SectorSettings sector3Settings = new SectorSettings
+    {
+        nodeCount = 10,
+        safeOpeningNodeCount = 1,
+        battleWeight = 40,
+        eliteWeight = 30,
+        eventWeight = 20,
+        restWeight = 10
+    };
 
-    [Tooltip("中间层出现普通战斗的权重。四个权重加起来是总权重，某种节点的概率等于它的权重除以总权重。默认 70。")]
-    public int battleWeight = 70;
-
-    [Tooltip("中间层出现精英战斗的权重。默认 15。")]
-    public int eliteWeight = 15;
-
-    [Tooltip("中间层出现未知事件的权重。默认 15。")]
-    public int eventWeight = 15;
-
-    [Tooltip("中间层出现休息区的权重。默认 10。")]
-    public int restWeight = 10;
-
-    // 生成好的整张地图。外层列表是每一层，内层列表是这一层的所有节点。
-    // 只在脚本内部使用，所以设为 private，不暴露给 Inspector。
-    private List<List<MapNode>> mapFloors = new List<List<MapNode>>();
+    // 整张地图的节点，顺序是从区域 1 第 1 层开始，到区域 3 的最终 Boss 结束。
+    // 只在脚本内部修改，外部通过 GetAllNodes() 读取。
+    private List<MapNode> allNodes = new List<MapNode>();
 
     /// <summary>
-    /// 游戏开始时 Unity 自动调用一次。直接生成地图，运行后马上能在控制台看到结果。
+    /// 物体初始化时 Unity 自动调用一次。
+    /// 放在 Awake 而不是 Start，是为了保证 MapUIController 的 Start 执行时，地图已经生成好。
     /// </summary>
-    void Start()
+    void Awake()
     {
         GenerateMap();
     }
 
     /// <summary>
-    /// 生成整张地图。每次调用都会先清空旧地图，再从第一层开始逐层生成。
-    /// 生成完成后，把每一层的节点类型打印到控制台。
+    /// 生成整张地图。每次调用都会先清空旧地图，再依次生成三个区域，最后打印到控制台。
     /// </summary>
     public void GenerateMap()
     {
-        mapFloors.Clear();
+        allNodes.Clear();
 
-        for (int floorNumber = 1; floorNumber <= totalFloors; floorNumber++)
+        for (int sectorNumber = 1; sectorNumber <= TotalSectorCount; sectorNumber++)
         {
-            List<MapNode> floorNodes = CreateFloor(floorNumber);
-            mapFloors.Add(floorNodes);
+            SectorSettings settings = GetSectorSettings(sectorNumber);
+            List<MapNode> sectorNodes = CreateSector(sectorNumber, settings);
+            allNodes.AddRange(sectorNodes);
         }
 
         PrintMapToConsole();
     }
 
     /// <summary>
-    /// 计算某一层应该生成几个节点。最后一层固定只有 1 个 Boss，其余层使用 nodesPerFloor。
+    /// 返回整张地图的节点列表。界面脚本通过它读取地图。
     /// </summary>
-    int GetNodeCountForFloor(int floorNumber)
+    public List<MapNode> GetAllNodes()
     {
-        if (floorNumber == totalFloors)
-        {
-            return 1;
-        }
-
-        return nodesPerFloor;
+        return allNodes;
     }
 
     /// <summary>
-    /// 生成指定层的全部节点。节点数量由 GetNodeCountForFloor 决定，每个节点的类型由 ChooseNodeType 决定，序号从 1 开始排。
+    /// 根据区域编号取出对应的设置。编号 1、2、3 分别对应三组 Inspector 字段。
     /// </summary>
-    List<MapNode> CreateFloor(int floorNumber)
+    SectorSettings GetSectorSettings(int sectorNumber)
     {
-        List<MapNode> floorNodes = new List<MapNode>();
-        int nodeCount = GetNodeCountForFloor(floorNumber);
-
-        for (int indexInFloor = 1; indexInFloor <= nodeCount; indexInFloor++)
+        if (sectorNumber == 1)
         {
-            NodeType nodeType = ChooseNodeType(floorNumber);
-            floorNodes.Add(new MapNode(nodeType, floorNumber, indexInFloor));
+            return sector1Settings;
         }
 
-        return floorNodes;
+        if (sectorNumber == 2)
+        {
+            return sector2Settings;
+        }
+
+        return sector3Settings;
     }
 
     /// <summary>
-    /// 决定某一层的节点类型。第一层固定为普通战斗，最后一层固定为 Boss，
-    /// 其余层用权重随机抽取。
+    /// 生成一个区域的全部节点。第 1 个节点在区域最下面，最后一个节点是这个区域的 Boss。
     /// </summary>
-    NodeType ChooseNodeType(int floorNumber)
+    List<MapNode> CreateSector(int sectorNumber, SectorSettings settings)
     {
-        if (floorNumber == 1)
+        List<MapNode> sectorNodes = new List<MapNode>();
+
+        if (settings.nodeCount < 2)
         {
-            return NodeType.Battle;
+            Debug.LogWarning("区域 " + sectorNumber + " 的节点数至少要是 2：第 1 个是普通战斗或事件，最后一个是 Boss。");
         }
 
-        if (floorNumber == totalFloors)
+        for (int floorInSector = 1; floorInSector <= settings.nodeCount; floorInSector++)
+        {
+            NodeType nodeType = ChooseNodeType(floorInSector, settings);
+            sectorNodes.Add(new MapNode(nodeType, sectorNumber, floorInSector));
+        }
+
+        return sectorNodes;
+    }
+
+    /// <summary>
+    /// 决定区域内某一层的节点类型。判断有先后顺序：
+    /// 1. 最后一层固定是 Boss。
+    /// 2. 第 1 层和开头保护的层只能是普通战斗或未知事件。
+    /// 3. 其余层按权重随机抽取。
+    /// </summary>
+    NodeType ChooseNodeType(int floorInSector, SectorSettings settings)
+    {
+        bool isLastFloor = floorInSector == settings.nodeCount;
+        if (isLastFloor)
         {
             return NodeType.Boss;
         }
 
-        return PickRandomMiddleNodeType();
+        bool isSafeOpening = floorInSector == 1 || floorInSector <= settings.safeOpeningNodeCount;
+        return PickRandomNodeType(settings, isSafeOpening);
     }
 
     /// <summary>
-    /// 按权重随机挑出中间层的节点类型。
-    /// 做法是把四种权重首尾相接排成一条线段，掷一个随机数，落在哪一段就选哪种类型。
-    /// 例如权重是 70、15、15、10 时，总权重是 110。
-    /// 0 到 69 是普通战斗，70 到 84 是精英，85 到 99 是事件，100 到 109 是休息区。
+    /// 按权重随机抽一种节点类型。普通战斗、精英、事件、休息区首尾相接排成一条线段，
+    /// 掷一个随机数，落在哪一段就选哪种。开头保护的节点不能是精英或休息区，
+    /// 所以把这两种的权重临时当作 0，它们就不会被抽到。
     /// </summary>
-    NodeType PickRandomMiddleNodeType()
+    NodeType PickRandomNodeType(SectorSettings settings, bool isSafeOpening)
     {
-        int totalWeight = battleWeight + eliteWeight + eventWeight + restWeight;
+        int currentEliteWeight = isSafeOpening ? 0 : settings.eliteWeight;
+        int currentRestWeight = isSafeOpening ? 0 : settings.restWeight;
+
+        int totalWeight = settings.battleWeight + currentEliteWeight + settings.eventWeight + currentRestWeight;
 
         if (totalWeight <= 0)
         {
-            Debug.LogWarning("中间层的权重总和不能为 0，本次先改用普通战斗。");
+            Debug.LogWarning("这个节点的可选权重总和为 0，本次先改用普通战斗。");
             return NodeType.Battle;
         }
 
-        // Random.Range(0, 数字) 的结果是 0 到 “数字减 1” 之间的整数，
-        // 正好对应线段上的每一格。
+        // Random.Range(0, 总权重) 得到 0 到 “总权重减 1” 之间的整数，正好对应线段上的每一格。
         int roll = Random.Range(0, totalWeight);
 
-        if (roll < battleWeight)
+        // 每个分界点都是前面所有权重的累加，用来划分线段。
+        int battleEnd = settings.battleWeight;
+        int eliteEnd = battleEnd + currentEliteWeight;
+        int eventEnd = eliteEnd + settings.eventWeight;
+
+        if (roll < battleEnd)
         {
             return NodeType.Battle;
         }
 
-        if (roll < battleWeight + eliteWeight)
+        if (roll < eliteEnd)
         {
             return NodeType.Elite;
         }
 
-        if (roll < battleWeight + eliteWeight + eventWeight)
+        if (roll < eventEnd)
         {
             return NodeType.Event;
         }
@@ -146,23 +209,24 @@ public class MapGenerator : MonoBehaviour
     }
 
     /// <summary>
-    /// 把每一层的节点类型按层打印到控制台。
-    /// 输出格式例如：Floor 1: [Battle, Battle, Battle, Battle]
+    /// 把每个区域的节点类型打印到控制台。
+    /// 输出格式例如：Sector 1: [Battle, Battle, Event, Elite, Rest, Battle, Boss]
     /// </summary>
     void PrintMapToConsole()
     {
-        for (int floorIndex = 0; floorIndex < mapFloors.Count; floorIndex++)
+        for (int sectorNumber = 1; sectorNumber <= TotalSectorCount; sectorNumber++)
         {
             List<string> typeNames = new List<string>();
 
-            foreach (MapNode node in mapFloors[floorIndex])
+            foreach (MapNode node in allNodes)
             {
-                typeNames.Add(node.type.ToString());
+                if (node.sector == sectorNumber)
+                {
+                    typeNames.Add(node.type.ToString());
+                }
             }
 
-            // 列表下标从 0 开始，层数从 1 开始，所以显示时要加 1。
-            int displayFloorNumber = floorIndex + 1;
-            Debug.Log("Floor " + displayFloorNumber + ": [" + string.Join(", ", typeNames) + "]");
+            Debug.Log("Sector " + sectorNumber + ": [" + string.Join(", ", typeNames) + "]");
         }
     }
 }

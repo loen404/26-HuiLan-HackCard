@@ -4,30 +4,30 @@
 /// </summary>
 public enum NodeType
 {
-    Battle, // 普通战斗
-    Elite,  // 精英战斗，比普通战斗更难，奖励更好
-    Event,  // 未知事件，会随机发生一件事
-    Rest,   // 休息区，可以在这里买装备、回血
-    Boss    // 楼层首领，每层的最后一关
+    Battle, // 普通战斗（界面显示为红色）
+    Elite,  // 精英战斗，比普通战斗更难，奖励更好（界面显示为紫色）
+    Event,  // 未知事件，会随机发生一件事（界面显示为黄色）
+    Rest,   // 休息区，可以在这里买装备、回血（界面显示为绿色）
+    Boss    // 区域最后一关的首领（界面显示为黑色）。区域 3 的 Boss 是最终大 Boss
 }
 
 /// <summary>
-/// 地图上一个节点的数据。它只记录类型、所在层和同层序号，不挂在任何场景物体上。
-/// 地图生成器会创建很多个这样的对象，之后界面和战斗逻辑都可以读取它们。
+/// 地图上一个节点的数据。它只记录类型、所在区域和区域内的层数，不挂在任何场景物体上。
+/// 地图没有分叉，每一层只有一个节点，所以不再记录同层序号。
 /// </summary>
 public class MapNode
 {
-    public NodeType type;  // 节点类型，例如普通战斗或 Boss
-    public int floor;      // 节点所在的层数，从 1 开始计数，和控制台日志的编号一致
-    public int index;      // 节点在同一层里的序号，从 1 开始计数
+    public NodeType type;       // 节点类型，例如普通战斗或 Boss
+    public int sector;          // 所在区域，1 到 3
+    public int floorInSector;   // 在所在区域内的第几层，从 1 开始计数
 
     /// <summary>
-    /// 创建一个新节点，并把类型、层数和序号记录下来。
+    /// 创建一个新节点，并把类型、区域和区域内的层数记录下来。
     /// </summary>
-    public MapNode(NodeType nodeType, int floorNumber, int indexInFloor)
+    public MapNode(NodeType nodeType, int sectorNumber, int floorNumberInSector)
     {
         type = nodeType;
-        floor = floorNumber;
-        index = indexInFloor;
+        sector = sectorNumber;
+        floorInSector = floorNumberInSector;
     }
 }

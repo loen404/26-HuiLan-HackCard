@@ -61,10 +61,21 @@ public class BattleManager : MonoBehaviour
     [Tooltip("已经打出、或回合结束时没打出的牌。牌库空了之后会洗回牌库。")]
     public List<CardData> discardPile = new List<CardData>();
 
+    [Header("胜利奖励")]
+
+    [Tooltip("临时的奖励卡池。战斗胜利时从这里随机抽 3 张不重复的卡作为奖励。把测试用的卡牌数据拖进来。")]
+    public List<CardData> allCards = new List<CardData>();
+
+    [Tooltip("胜利结算面板，场景里挂着 RewardPanelController 的 Panel 物体。胜利时打开它。")]
+    public RewardPanelController rewardPanel;
+
     const int CardsDrawnEachTurn = 5;
     const int BandwidthRecoveredEachTurn = 1;
     const int TestEnemyAttackDamage = 5;
     const int TestEnemyShieldGain = 5;
+
+    // 胜利时提供几张奖励卡供玩家三选一。
+    const int RewardCardCount = 3;
 
     /// <summary>
     /// 游戏开始时 Unity 会自动调用一次。这里检查引用，然后进入第一回合。
@@ -299,12 +310,43 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 敌人被击败。停在胜利，不再开始下一回合。
+    /// 敌人被击败。停在胜利状态，打印提示，然后从奖励卡池里抽 3 张不重复的卡，打开胜利结算面板。
+    /// 不切换场景，玩家在面板里点选一张卡后，由面板负责返回地图。
     /// </summary>
     void EnterBattleWin()
     {
         currentState = BattleState.BattleWin;
-        Debug.Log("战斗胜利。");
+        Debug.Log("战斗胜利！");
+
+        List<CardData> rewardCards = PickRandomUniqueCards(allCards, RewardCardCount);
+
+        if (rewardPanel == null)
+        {
+            Debug.LogError("BattleManager 还没接上胜利结算面板 rewardPanel，无法显示奖励。");
+            return;
+        }
+
+        rewardPanel.Show(rewardCards);
+    }
+
+    /// <summary>
+    /// 从卡池里随机抽出 count 张不重复的卡。卡池不够时，能抽多少就返回多少。
+    /// 做法是先复制一份卡池，每次随机选一张，选中后从副本里移除，保证不会重复。
+    /// </summary>
+    List<CardData> PickRandomUniqueCards(List<CardData> pool, int count)
+    {
+        List<CardData> remainingCards = new List<CardData>(pool);
+        List<CardData> pickedCards = new List<CardData>();
+
+        while (pickedCards.Count < count && remainingCards.Count > 0)
+        {
+            // Random.Range(0, 数量) 得到 0 到 “数量减 1” 的整数，正好对应列表的每个下标。
+            int randomIndex = Random.Range(0, remainingCards.Count);
+            pickedCards.Add(remainingCards[randomIndex]);
+            remainingCards.RemoveAt(randomIndex);
+        }
+
+        return pickedCards;
     }
 
     /// <summary>
