@@ -63,19 +63,28 @@ public class BattleManager : MonoBehaviour
 
     [Header("胜利奖励")]
 
-    [Tooltip("临时的奖励卡池。战斗胜利时从这里随机抽 3 张不重复的卡作为奖励。把测试用的卡牌数据拖进来。")]
+    [Tooltip("程序奖池的卡牌来源。每个程序奖池会从这里随机抽 3 张不重复的卡。")]
     public List<CardData> allCards = new List<CardData>();
 
-    [Tooltip("胜利结算面板，场景里挂着 RewardPanelController 的 Panel 物体。胜利时打开它。")]
-    public RewardPanelController rewardPanel;
+    [Tooltip("硬件奖池的装备来源。每个硬件奖池会从这里随机抽 3 件不重复的装备。")]
+    public List<EquipmentData> allEquipments = new List<EquipmentData>();
+
+    [Tooltip("本场战斗胜利后生成几个程序奖池。")]
+    public int programPoolCount = 2;
+
+    [Tooltip("本场战斗胜利后生成几个硬件奖池。")]
+    public int hardwarePoolCount = 1;
+
+    [Tooltip("奖励主面板，场景里挂着 RewardUIController 的物体。胜利时打开它。")]
+    public RewardUIController rewardUI;
 
     const int CardsDrawnEachTurn = 5;
     const int BandwidthRecoveredEachTurn = 1;
     const int TestEnemyAttackDamage = 5;
     const int TestEnemyShieldGain = 5;
 
-    // 胜利时提供几张奖励卡供玩家三选一。
-    const int RewardCardCount = 3;
+    // 每个奖池里有几个可选项，玩家从中三选一。
+    const int OptionsPerPool = 3;
 
     /// <summary>
     /// 游戏开始时 Unity 会自动调用一次。这里检查引用，然后进入第一回合。
@@ -310,43 +319,65 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 敌人被击败。停在胜利状态，打印提示，然后从奖励卡池里抽 3 张不重复的卡，打开胜利结算面板。
-    /// 不切换场景，玩家在面板里点选一张卡后，由面板负责返回地图。
+    /// 敌人被击败。停在胜利状态，打印提示，生成本场的全部奖池，然后打开奖励主面板。
+    /// 不切换场景，玩家在面板里选择奖池、做出选择后，由奖励面板负责返回地图。
     /// </summary>
     void EnterBattleWin()
     {
         currentState = BattleState.BattleWin;
         Debug.Log("战斗胜利！");
 
-        List<CardData> rewardCards = PickRandomUniqueCards(allCards, RewardCardCount);
-
-        if (rewardPanel == null)
+        if (rewardUI == null)
         {
-            Debug.LogError("BattleManager 还没接上胜利结算面板 rewardPanel，无法显示奖励。");
+            Debug.LogError("BattleManager 还没接上奖励主面板 rewardUI，无法显示奖励。");
             return;
         }
 
-        rewardPanel.Show(rewardCards);
+        List<RewardPool> rewardPools = CreateRewardPools();
+        rewardUI.Show(rewardPools);
     }
 
     /// <summary>
-    /// 从卡池里随机抽出 count 张不重复的卡。卡池不够时，能抽多少就返回多少。
-    /// 做法是先复制一份卡池，每次随机选一张，选中后从副本里移除，保证不会重复。
+    /// 按配置生成本场战斗的全部奖池。程序奖池从 allCards 抽卡，硬件奖池从 allEquipments 抽装备。
+    /// 每个奖池独立抽 3 个选项，生成后就固定下来，之后不会再变。
     /// </summary>
-    List<CardData> PickRandomUniqueCards(List<CardData> pool, int count)
+    List<RewardPool> CreateRewardPools()
     {
-        List<CardData> remainingCards = new List<CardData>(pool);
-        List<CardData> pickedCards = new List<CardData>();
+        List<RewardPool> rewardPools = new List<RewardPool>();
 
-        while (pickedCards.Count < count && remainingCards.Count > 0)
+        for (int programIndex = 0; programIndex < programPoolCount; programIndex++)
         {
-            // Random.Range(0, 数量) 得到 0 到 “数量减 1” 的整数，正好对应列表的每个下标。
-            int randomIndex = Random.Range(0, remainingCards.Count);
-            pickedCards.Add(remainingCards[randomIndex]);
-            remainingCards.RemoveAt(randomIndex);
+            List<CardData> cardOptions = PickRandomUniqueItems(allCards, OptionsPerPool);
+            rewardPools.Add(RewardPool.CreateProgramPool(cardOptions));
         }
 
-        return pickedCards;
+        for (int hardwareIndex = 0; hardwareIndex < hardwarePoolCount; hardwareIndex++)
+        {
+            List<EquipmentData> equipmentOptions = PickRandomUniqueItems(allEquipments, OptionsPerPool);
+            rewardPools.Add(RewardPool.CreateHardwarePool(equipmentOptions));
+        }
+
+        return rewardPools;
+    }
+
+    /// <summary>
+    /// 从一个列表里随机抽出 count 个不重复的项目。列表不够时，能抽多少就返回多少。
+    /// 做法是复制一份列表，每次随机挑一个，挑中后从副本里删掉，保证不会抽到重复的。
+    /// </summary>
+    List<T> PickRandomUniqueItems<T>(List<T> source, int count)
+    {
+        List<T> remainingItems = new List<T>(source);
+        List<T> pickedItems = new List<T>();
+
+        while (pickedItems.Count < count && remainingItems.Count > 0)
+        {
+            // Random.Range(0, 数量) 得到 0 到 “数量减 1” 的整数，正好对应列表的每个下标。
+            int randomIndex = Random.Range(0, remainingItems.Count);
+            pickedItems.Add(remainingItems[randomIndex]);
+            remainingItems.RemoveAt(randomIndex);
+        }
+
+        return pickedItems;
     }
 
     /// <summary>
