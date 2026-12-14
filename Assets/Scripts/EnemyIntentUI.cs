@@ -5,6 +5,9 @@ using UnityEngine;
 ///
 /// 它只看 BattleManager.currentIntent，不看伤害数字。
 /// 攻击、防御、强化三种图标同一时间只亮一个，另外两个隐藏。
+/// 注意：Unknown（未知）意图目前还没有对应图标，遇到它时三个图标都会隐藏。
+///
+/// 和哪些脚本配合：BattleManager（提供 currentIntent）。
 /// </summary>
 public class EnemyIntentUI : MonoBehaviour
 {

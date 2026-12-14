@@ -9,6 +9,9 @@ using UnityEngine;
 /// 例如“端口扫描”只需要一份数据，很多地方都可以引用同一份。
 ///
 /// 在 Unity 菜单选择 Assets → Create → Hack Card Game → Card Data 即可新建一张卡。
+///
+/// 和哪些脚本配合：BattleManager（出牌时读取费用和数值，抽牌时取牌），GameManager（Deck 列表保存这局的卡），
+/// RewardPool（奖励选项就是这种卡），BattleUITest（按钮上显示卡名和费用）。
 /// </summary>
 [CreateAssetMenu(fileName = "NewCard", menuName = "Hack Card Game/Card Data")]
 public class CardData : ScriptableObject

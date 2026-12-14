@@ -6,7 +6,9 @@ using UnityEngine.UI;
 /// <summary>
 /// 战斗胜利后的卡牌奖励面板。挂在场景里的 Panel 物体上，面板里有 3 个奖励按钮，每个按钮对应一张卡。
 /// 玩家点击任意一个按钮后，控制台打印获得的卡牌，然后返回地图场景。
-/// 面板默认是关闭的，由 BattleManager 调用 Show 方法时才打开。
+/// 面板默认是关闭的。旧版本由 BattleManager 调用 Show 方法打开它。
+/// 【旧代码】目前没有任何场景挂着它，BattleManager 已经改用 RewardUIController。
+/// 在决定删不删之前先保留，不要再往这里加新功能。
 /// </summary>
 public class RewardPanelController : MonoBehaviour
 {

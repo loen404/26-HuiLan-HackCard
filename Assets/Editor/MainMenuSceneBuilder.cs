@@ -13,6 +13,9 @@ using UnityEngine.UI;
 /// 编辑器菜单工具。点击 Tools/搭建主界面和入场动画，会自动创建 MainMenu 场景：
 /// 主菜单按钮、规则书和设置面板、入场动画容器、Timeline，并把 MainMenuController 和 IntroController 的引用全部接好。
 /// 运行后 MainMenu 会被放到 Build Settings 的第一位。只在编辑器里运行，不会被打进游戏。
+///
+/// 和哪些脚本配合：MainMenuController 和 IntroController（这里会自动接好它们的按钮和物体引用）。
+/// 调用时机：点击 Tools/搭建主界面和入场动画 时运行。
 /// </summary>
 public static class MainMenuSceneBuilder
 {

@@ -7,6 +7,9 @@ using UnityEngine.UI;
 /// 地图界面控制器。读取 MapGenerator 生成好的节点，在 ScrollView 里竖着排出一条路线。
 /// 最下面是区域 1 第 1 层，最上面是区域 3 的大 Boss。挂在 MapManager 上，和 MapGenerator 在同一个物体里。
 /// 点击节点后，普通战斗、精英和 Boss 会切换到战斗场景，事件和休息区暂时只打印提示。
+///
+/// 和哪些脚本配合：MapGenerator（同一个物体上，提供节点列表），节点按钮预制体 NodeButton（按钮样式），
+/// BattleScene（点战斗节点后切换过去）。
 /// </summary>
 public class MapUIController : MonoBehaviour
 {
@@ -133,6 +136,11 @@ public class MapUIController : MonoBehaviour
     /// <summary>
     /// 玩家点击节点按钮时调用。先打印准备进入的节点，再根据类型决定是否切换到战斗场景。
     /// 普通战斗、精英和 Boss 进入战斗；事件和休息区还没有实现，只打印提示。
+    /// 调用时机：玩家点地图上某个节点按钮时，由 CreateNodeButton 里绑定的事件调用。
+    /// 参数 node：被点击的节点数据，由事件绑定时记住。
+    /// 没有返回值。副作用：战斗节点会切换到 BattleScene。
+    /// 注意：规则要求已经打过的节点不能再进、不能跳过前面的节点。这些检查还没有实现，改地图规则时要补上。
+    /// 为什么事件和休息区只打印提示：这两个功能还没做，直接切场景会进入一个空白界面，所以先给出明确的提示。
     /// </summary>
     void OnNodeButtonClicked(MapNode node)
     {

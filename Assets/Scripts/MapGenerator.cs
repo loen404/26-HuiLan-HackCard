@@ -30,6 +30,9 @@ public class SectorSettings
 /// <summary>
 /// 爬塔地图生成器。挂在 MapManager 空物体上，游戏开始时生成整张地图（三个区域，共 26 个节点），
 /// 并把每个区域的节点类型打印到控制台。
+///
+/// 和哪些脚本配合：SectorSettings（同文件，每个区域的设置），MapNode（每个节点的数据），
+/// MapUIController（同一个物体上，读取节点并生成按钮）。
 /// </summary>
 public class MapGenerator : MonoBehaviour
 {

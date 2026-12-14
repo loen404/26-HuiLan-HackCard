@@ -19,4 +19,14 @@ MonoBehaviour:
   bandwidthCost: 1
   damage: 8
   defense: 5
+  targetType: 1
+  effects:
+  - effectType: 0
+    amount: 8
+    summonHealth: 0
+    summonActions: 0
+  - effectType: 1
+    amount: 5
+    summonHealth: 0
+    summonActions: 0
   tags: 

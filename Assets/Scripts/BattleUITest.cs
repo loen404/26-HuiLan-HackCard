@@ -7,6 +7,8 @@ using UnityEngine.UI;
 /// 它不负责战斗规则，只做两件事：
 /// 把玩家和敌人的数值写到屏幕上的文字里；
 /// 把按钮点击转交给 BattleManager。
+/// 和哪些脚本配合：BattleManager（出牌、结束回合），PlayerStatus 和 EnemyStatus（读取数值）。
+/// 注意：这是旧的测试界面，只有 4 个固定按钮。战斗界面改造时会整体替换，不要在这里继续加功能。
 ///
 /// 屏幕下方的 4 个按钮，按牌库从左到右的顺序，对应战斗开始前 drawPile 里的前 4 张牌。
 /// 读牌库发生在 Awake。Awake 会在所有脚本的 Start 之前跑完，
@@ -57,6 +59,10 @@ public class BattleUITest : MonoBehaviour
 
     /// <summary>
     /// 场景加载后、第一回合开始抽牌之前，抄下牌库并给按钮登记点击事件。
+    /// 调用时机：Unity 在物体启动时自动调用一次，早于所有脚本的 Start。
+    /// 没有参数，也没有返回值。会读取 BattleManager 的牌库、绑定按钮事件、设置字体。
+    /// 为什么要在 Awake 里抄牌：Awake 先于 BattleManager 的 Start 执行，那时牌还没被抽进手里，抄到的是完整的前 4 张。
+    /// 为什么先判空：如果引用没拖好，后面的操作会直接报空引用错误，提前报错更容易找到原因。
     /// </summary>
     void Awake()
     {
@@ -74,6 +80,8 @@ public class BattleUITest : MonoBehaviour
 
     /// <summary>
     /// 每帧把最新数值写到文字上，并按“牌是否还在手里”刷新按钮能不能点。
+    /// 调用时机：Unity 每帧自动调用一次。
+    /// 为什么每帧刷新：界面只是数据的显示器，数值一变就要跟着变，不需要在每次变化时手动通知。
     /// </summary>
     void Update()
     {
@@ -102,6 +110,9 @@ public class BattleUITest : MonoBehaviour
     /// <summary>
     /// 给每个出牌按钮登记点击。循环变量不能直接放进监听，否则 4 个按钮会都变成最后一格。
     /// 所以先把序号抄进 buttonIndex，监听里只用这份抄本。
+    /// 调用时机：Awake 时调用一次。
+    /// 没有参数，也没有返回值。副作用是给每个按钮添加点击事件，并写上卡名和费用。
+    /// 注意：这里是按卡牌在牌库中的位置对应按钮，同名卡会各占一个位置。新界面改造时要改成按手牌位置对应。
     /// </summary>
     void BindCardButtons()
     {

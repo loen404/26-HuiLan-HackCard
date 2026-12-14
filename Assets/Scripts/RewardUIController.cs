@@ -8,6 +8,9 @@ using UnityEngine.UI;
 /// 根据本场战斗生成的奖池，动态创建每个奖池的按钮（程序奖励 1、硬件奖励 1 之类）。
 /// 点击按钮会隐藏主面板，打开子面板 RewardSelectionController 处理这个奖池。
 /// 主面板上的“跳过并返回地图”会放弃本场剩下的所有奖励，直接切回地图场景。
+///
+/// 和哪些脚本配合：BattleManager（胜利后调用 Show 并传入奖池），RewardSelectionController（子面板，处理选中的奖池），
+/// RewardPool（奖池数据）。
 /// </summary>
 public class RewardUIController : MonoBehaviour
 {
@@ -163,6 +166,10 @@ public class RewardUIController : MonoBehaviour
 
     /// <summary>
     /// 玩家点了某个奖池的按钮。隐藏主面板，打开子面板显示这个奖池的选项。
+    /// 调用时机：玩家点主面板上某个奖池按钮时，由 CreatePoolButtons 里绑定的事件调用。
+    /// 参数 pool：被点击的那个奖池，由事件绑定时记住，不会和别的奖池串。
+    /// 没有返回值。副作用：主面板隐藏，子面板打开并显示这个奖池的选项。
+    /// 为什么已处理的奖池直接返回：按钮虽然会变灰，但这里再判断一次，防止别的途径误调用。
     /// </summary>
     void OnPoolButtonClicked(RewardPool pool)
     {
@@ -183,6 +190,9 @@ public class RewardUIController : MonoBehaviour
 
     /// <summary>
     /// 点击“跳过并返回地图”。放弃本场剩下的所有奖励，直接切回地图场景。
+    /// 调用时机：玩家点主面板的“跳过并返回地图”按钮时，由按钮事件调用。
+    /// 没有参数，也没有返回值。副作用：切换到 MapScene，未选的奖池全部作废（不会保存）。
+    /// 为什么直接切场景：跳过就是不要奖励了，没有必要再停留在奖励界面，直接回地图能让玩家继续走下一步。
     /// </summary>
     void OnSkipClicked()
     {

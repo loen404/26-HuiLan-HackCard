@@ -7,6 +7,9 @@ using UnityEngine.UI;
 /// 主菜单的按钮逻辑，挂在 MainMenu 场景的 Canvas 上。
 /// 负责四件事：开始游戏进入地图场景；打开和关闭规则书、设置面板；退出游戏。
 /// 入场动画由 IntroController 负责，这里不处理动画，也不控制 MenuRoot 的显示。
+///
+/// 和哪些脚本配合：IntroController（和本脚本挂在同一个 Canvas 上，负责入场动画和 MenuRoot 的显示）。
+/// 按钮和面板的引用由 Tools/搭建主界面和入场动画 自动接好，一般不用手动拖。
 /// </summary>
 public class MainMenuController : MonoBehaviour
 {
@@ -44,6 +47,9 @@ public class MainMenuController : MonoBehaviour
     /// <summary>
     /// 场景开始时调用一次。给每个按钮绑定点击事件，并把两个面板关掉。
     /// 面板即使在 Inspector 里忘了取消勾选，这里也会关上，避免挡住主菜单按钮。
+    /// 调用时机：MainMenu 场景加载后，由 Unity 自动调用一次。
+    /// 没有参数，也没有返回值。副作用：给按钮添加点击事件，把两个面板设为隐藏。
+    /// 为什么在代码里绑定按钮：这样换按钮或增加按钮时，只改这一个文件，不用在 Inspector 里一个个拖。
     /// </summary>
     void Start()
     {
@@ -74,10 +80,21 @@ public class MainMenuController : MonoBehaviour
     }
 
     /// <summary>
-    /// 点击“开始游戏”，切换到地图场景。
+    /// 点击“开始游戏”，先开一局新的卡组，再切换到地图场景。
+    /// 调用时机：玩家在主菜单点“开始游戏”按钮时，由按钮事件调用。
+    /// 没有参数，也没有返回值。副作用：GameManager 的卡组被重新填入 10 张基础牌，然后切到 MapScene。
+    /// 为什么没找到 GameManager 就不切场景：没有卡组的局是坏的，战斗里会没有牌可抽。
+    /// 与其静默进入地图，不如现在报错停下来，让问题暴露在开局时。
     /// </summary>
     void OnStartButtonClicked()
     {
+        if (GameManager.Instance == null)
+        {
+            Debug.LogError("主菜单场景里没有 GameManager，无法开始新一局。请在 MainMenu 场景里放一个挂着 GameManager 的物体。");
+            return;
+        }
+
+        GameManager.Instance.StartNewRun();
         SceneManager.LoadScene(MapSceneName);
     }
 

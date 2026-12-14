@@ -13,6 +13,9 @@ public enum RewardPoolType
 /// 一个奖池。战斗胜利时生成，生成后里面的选项就固定下来，不会再刷新。
 /// 它只保存数据，不是场景里的物体，所以不继承 MonoBehaviour。
 /// 同一个奖池只能处理一次：选中一个选项，或者放弃，都会把它标记为已处理。
+///
+/// 和哪些脚本配合：BattleManager（战斗胜利时创建奖池），RewardUIController（显示奖池按钮），
+/// RewardSelectionController（处理选择，并把奖池标记为已处理）。
 /// </summary>
 public class RewardPool
 {

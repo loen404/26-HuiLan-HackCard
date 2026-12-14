@@ -6,6 +6,9 @@ using UnityEngine.UI;
 /// 入场动画控制器，挂在 MainMenu 场景的 Canvas 上。
 /// 第一次启动游戏时播放 IntroRoot 里的 Timeline，播完或点击跳过后显示主菜单。
 /// 结束时在 PlayerPrefs 里记下“已经播过”，之后启动直接显示主菜单，不再播放。
+///
+/// 和哪些脚本配合：MainMenuController（同一个 Canvas 下，主菜单按钮放在 MenuRoot 里），
+/// IntroTimeline（Assets/Timelines 里的动画资产，由 introDirector 播放）。
 /// </summary>
 public class IntroController : MonoBehaviour
 {

@@ -1,6 +1,11 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+// 这个脚本只放战斗用的“名词定义”，包括效果、目标、意图、buff 和怪物行动的数据结构。
+// 它不挂在任何物体上，也不是 MonoBehaviour，只被其他脚本引用。
+// 和哪些脚本配合：CardData（用 CardEffect 和 CardTargetType）、BattleManager（结算效果、执行怪物意图），
+// PlayerStatus 和 EnemyStatus（用 BuffEntry 记录毒和强化），EnemyIntentUI（根据 EnemyIntent 显示图标）。
+
 /// <summary>
 /// 卡牌效果的种类。一张卡可以有多个效果，按列表顺序依次结算。
 /// 目前支持：伤害、护盾、毒、抽牌、召唤。
@@ -68,12 +73,30 @@ public class CardEffect
 
 /// <summary>
 /// 身上的一个 buff（毒、强化等）。只在战斗中存在，不在 Inspector 里配置，所以不加 Serializable。
+/// 毒没有持续时间，只看层数，所以 remainingTurns 保持 -1，表示不按时间消失。
+/// 强化有持续时间，每次触发后 remainingTurns 减 1，减到 0 就移除。
 /// </summary>
 public class BuffEntry
 {
     public BuffType type;           // buff 种类
     public int stacks;              // 层数或数值：毒是层数，强化是攻击加成
     public int remainingTurns = -1; // 剩余回合数，-1 表示不会按时间消失
+
+    // 施加的先后顺序。结算 buff 时按这个数字从小到大处理，保证先施加的先触发。
+    public int appliedOrder;
+}
+
+/// <summary>
+/// 一个召唤物。玩家的召唤物最多 3 个，存放在 BattleManager 的召唤列表里。
+/// 它有自己的生命和剩余行动次数，行动次数用完或生命归零就消失。
+/// </summary>
+public class SummonUnit
+{
+    public string name;        // 召唤物名字，界面上显示用
+    public int attack;         // 每次行动造成的伤害
+    public int health;         // 当前生命，被怪物攻击时先扣这里
+    public int actionsLeft;    // 还能行动（攻击）几次
+    public int summonOrder;    // 召唤的先后顺序，用来决定谁先行动、谁先被攻击
 }
 
 /// <summary>

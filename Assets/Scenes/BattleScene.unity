@@ -393,9 +393,22 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   player: {fileID: 1238890098}
-  enemy: {fileID: 894913883}
+  enemies:
+  - {fileID: 894913883}
   currentState: 0
-  currentIntent: 0
+  enemyActsFirstThisRound: 0
+  hasFirstTurnStarted: 0
+  fallbackDeck:
+  - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
+  - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
+  - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
+  - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
+  - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
+  - {fileID: 11400000, guid: 326c3e3e5aa83014e962597bfa7a1924, type: 2}
+  - {fileID: 11400000, guid: 326c3e3e5aa83014e962597bfa7a1924, type: 2}
+  - {fileID: 11400000, guid: 326c3e3e5aa83014e962597bfa7a1924, type: 2}
+  - {fileID: 11400000, guid: 326c3e3e5aa83014e962597bfa7a1924, type: 2}
+  - {fileID: 11400000, guid: 326c3e3e5aa83014e962597bfa7a1924, type: 2}
   drawPile:
   - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
   - {fileID: 11400000, guid: 64af7a2f2cac7b04f823ef1d8c38a74c, type: 2}
@@ -1692,6 +1705,7 @@ MonoBehaviour:
   Credits: 0
   Deck: []
   Hardwares: []
+  startingDeck: []
 --- !u!4 &812008595
 Transform:
   m_ObjectHideFlags: 0
@@ -1939,6 +1953,9 @@ MonoBehaviour:
   MaxHealth: 20
   CurrentHealth: 20
   CurrentShield: 0
+  patternCycle: []
+  intentThisTurn: 0
+  cycleIndex: 0
 --- !u!4 &894913884
 Transform:
   m_ObjectHideFlags: 0
@@ -2245,6 +2262,7 @@ MonoBehaviour:
   MaxHealth: 75
   CurrentHealth: 75
   CurrentShield: 0
+  shieldKeepRatio: 0
   MaxCompute: 3
   CurrentCompute: 3
   MaxBandwidth: 5

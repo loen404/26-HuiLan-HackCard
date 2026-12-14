@@ -1,25 +1,40 @@
 using System.Collections.Generic;
 using UnityEngine;
 
+// 这个脚本是一场战斗的“总指挥”，负责牌堆、回合流程、怪物列表、buff、召唤物、效果结算和胜负判定。
+// 挂在 BattleScene 里一个单独的空物体上，不要挂在玩家或敌人身上。
+// 和哪些脚本配合：
+//   PlayerStatus（玩家的生命、护盾、算力、带宽、buff）
+//   EnemyStatus（怪物的生命、护盾、buff、行动循环和本回合意图；场景里可以有 1 到 3 个）
+//   CardData（卡牌数据，出牌时读取 effects）
+//   CombatTypes（效果、意图、召唤物等数据结构）
+//   GameManager（读取 Deck 组成战斗牌库）
+//   BattleUITest 和 EnemyIntentUI（界面，读取这里的状态，并把按钮点击转交给这里）
+//   RewardUIController（胜利后打开奖励面板）
+//   RewardPool（生成奖池）
+
 /// <summary>
 /// 战斗进行到哪一步。同一时间只会处于下面一种状态。
-/// 切换进某个状态时，做完该状态该做的事，再进入下一步。
+/// 每一步都是完整的阶段，切换进去后做完这一步的事，再进入下一步。
 /// </summary>
 public enum BattleState
 {
-    PlayerTurnStart, // 玩家回合开始：算力回满、带宽恢复 1 点、抽 5 张牌
-    PlayerTurn,      // 玩家出牌阶段，可以打牌或结束回合
-    EnemyTurn,       // 敌人回合，执行已经预告过的意图
-    BattleWin,       // 敌人生命归零，战斗胜利
+    PlayerTurnStart, // 玩家回合开始：清护盾、回满算力、带宽截断后恢复 1 点、结算 buff 和毒、抽牌
+    PlayerTurn,      // 玩家出牌阶段：可以点卡打出，或点结束回合
+    EnemyTurn,       // 怪物回合：清护盾、结算 buff 和毒、从左到右执行意图
+    BattleWin,       // 所有怪物死亡，战斗胜利
     BattleLose       // 玩家生命归零，战斗失败
 }
 
 /// <summary>
-/// 一场战斗的流程控制。挂在场景里一个单独的空物体上，不要挂在玩家或敌人身上。
+/// 一场战斗的流程控制。
 ///
-/// 状态按这个顺序循环：
-/// 玩家回合开始 → 玩家出牌 → 玩家结束回合 → 敌人执行意图 → 再回到玩家回合开始。
-/// 任意一方生命归零时，循环停在胜利或失败。
+/// 玩家回合的顺序（规则已定，不要随意调换）：
+/// 1 清零玩家护盾；2 算力回满，带宽先截断到上限再恢复 1 点；3 结算 buff 和毒；
+/// 4 抽牌（首回合 5 张，之后 3 张）；5 出牌；6 回合结束：剩余手牌进弃牌堆、召唤物依次行动、结束效果触发。
+///
+/// 怪物回合的顺序：1 清零怪物护盾；2 结算怪物身上的 buff 和毒；3 从左到右执行意图。
+/// 先手默认是玩家。如果某个效果让怪物先动，就先结算这个效果，再轮到怪物。
 /// </summary>
 public class BattleManager : MonoBehaviour
 {
@@ -28,27 +43,38 @@ public class BattleManager : MonoBehaviour
     [Tooltip("场景里挂着 PlayerStatus 的玩家物体。")]
     public PlayerStatus player;
 
-    [Tooltip("场景里挂着 EnemyStatus 的敌人物体。")]
-    public EnemyStatus enemy;
+    [Tooltip("场景里的所有怪物，从左到右填入。战斗开始时会读取这个列表，怪物死亡后会从列表里移除。最多 3 个。")]
+    public List<EnemyStatus> enemies = new List<EnemyStatus>();
 
     [Header("当前状态")]
 
     [Tooltip("战斗现在处于哪一步。运行时由状态机自己改，一般不用手动点。")]
     public BattleState currentState;
 
-    [Tooltip("怪物下一回合准备做的事。玩家出牌期间就能看到。")]
-    public EnemyIntent currentIntent = EnemyIntent.Attack;
+    [Tooltip("本回合是不是怪物先行动。默认是 false，即玩家先手。只有某个效果明确让怪物先动时才会变成 true。")]
+    public bool enemyActsFirstThisRound = false;
+
+    [Tooltip("是否已经经过第一回合。第一回合抽 5 张，之后每回合抽 3 张，靠这个标记区分。")]
+    public bool hasFirstTurnStarted = false;
 
     [Header("牌堆")]
 
-    [Tooltip("还没抽到的牌。战斗开始前，把这局要用的卡牌数据拖进这个列表。")]
+    [Tooltip("兜底的开局牌库。只有 GameManager 的卡组为空时才会使用它，正常一局开始时卡组都会有牌。")]
+    public List<CardData> fallbackDeck = new List<CardData>();
+
+    [Tooltip("还没抽到的牌。战斗开始时从 GameManager.Deck 复制一份进来。")]
     public List<CardData> drawPile = new List<CardData>();
 
-    [Tooltip("玩家现在手里的牌。回合开始时抽进来，打出或结束回合时离开。")]
+    [Tooltip("玩家现在手里的牌。回合开始时抽进来，打出或结束回合时离开。上限 10 张，是硬性上限。")]
     public List<CardData> hand = new List<CardData>();
 
-    [Tooltip("已经打出、或回合结束时没打出的牌。牌库空了之后会洗回牌库。")]
+    [Tooltip("已经打出、或回合结束时没打出的牌。抽牌堆不够时，这里的牌会被洗回抽牌堆。")]
     public List<CardData> discardPile = new List<CardData>();
+
+    [Header("召唤物")]
+
+    [Tooltip("玩家现在的召唤物。上限 3 个，超出时顶掉最早召唤的那一个。")]
+    public List<SummonUnit> summons = new List<SummonUnit>();
 
     [Header("胜利奖励")]
 
@@ -67,56 +93,170 @@ public class BattleManager : MonoBehaviour
     [Tooltip("奖励主面板，场景里挂着 RewardUIController 的物体。胜利时打开它。")]
     public RewardUIController rewardUI;
 
-    const int CardsDrawnEachTurn = 5;
+    // 手牌上限。规则是硬性上限：任何效果都不能让手牌超过 10 张，超出的牌直接进弃牌堆。
+    // 之所以定 10，是因为界面的手牌区一排最多只能放 10 张，超过就排不下了。
+    const int MaxHandSize = 10;
+
+    // 召唤物上限。超出时顶掉最早召唤的那一个。
+    const int MaxSummonCount = 3;
+
+    // 首回合抽牌数和之后每回合抽牌数。首回合多抽是为了让玩家一开始有足够的选择。
+    const int FirstTurnDrawCount = 5;
+    const int NormalTurnDrawCount = 3;
+
+    // 每回合开始时恢复的带宽点数。带宽每回合只回这一点，所以它是稀缺资源。
     const int BandwidthRecoveredEachTurn = 1;
-    const int TestEnemyAttackDamage = 5;
-    const int TestEnemyShieldGain = 5;
 
     // 每个奖池里有几个可选项，玩家从中三选一。
     const int OptionsPerPool = 3;
 
+    // 测试兜底数值。只有怪物没有配置行动循环时才会用到，正式怪物数据做好后不会再用。
+    const int FallbackAttackDamage = 5;
+    const int FallbackShieldGain = 5;
+
+    // 下一个召唤物的召唤编号。每召唤一个就加 1，用来决定召唤物之间的先后顺序。
+    private int nextSummonOrder = 0;
+
     /// <summary>
-    /// 游戏开始时 Unity 会自动调用一次。这里检查引用，然后进入第一回合。
+    /// 兼容旧界面用的属性。旧的 EnemyIntentUI 只认一个意图，这里返回第一个存活怪物的意图。
+    /// 调用时机：界面每帧读取一次。
+    /// 返回值：第一个怪物本回合的意图；没有怪物时返回攻击。
+    /// 为什么保留：界面改造完成后会删掉这个属性，现在先保证旧界面能编译、能显示。
+    /// </summary>
+    public EnemyIntent currentIntent
+    {
+        get
+        {
+            if (enemies.Count == 0)
+            {
+                return EnemyIntent.Attack;
+            }
+
+            return enemies[0].intentThisTurn;
+        }
+    }
+
+    /// <summary>
+    /// 游戏开始时 Unity 自动调用一次。检查引用，准备牌库，然后进入第一回合。
+    /// 调用时机：BattleScene 加载后，由 Unity 自动调用。
+    /// 为什么先准备牌库再开始回合：回合开始时要抽牌，牌库必须先有牌。
     /// </summary>
     void Start()
     {
-        if (player == null || enemy == null)
+        if (player == null)
         {
-            Debug.LogError("BattleManager 还没接上玩家或敌人。");
+            Debug.LogError("BattleManager 还没接上玩家。请在 Inspector 里拖入挂着 PlayerStatus 的物体。");
             return;
         }
 
+        RemoveDeadEnemiesFromList();
+        if (enemies.Count == 0)
+        {
+            Debug.LogError("BattleManager 没有接上任何怪物。请在 Inspector 的 enemies 里拖入怪物。");
+            return;
+        }
+
+        PrepareDrawPileFromRun();
         EnterPlayerTurnStart();
     }
 
     /// <summary>
-    /// 进入玩家回合开始：算力回满，带宽加 1（不超过上限），抽 5 张牌，然后进入出牌阶段。
+    /// 从 GameManager 读取本局的卡组，复制成战斗开始时的抽牌堆。
+    /// 调用时机：战斗开始时，只在 Start 里调用一次。
+    /// 没有参数，也没有返回值。副作用：drawPile 被填满，hand 和 discardPile 清空。
+    /// 为什么要复制而不是直接用 GameManager 的列表：抽牌会把牌从抽牌堆拿走，如果直接用原列表，卡组就会被抽空。
+    /// 为什么卡组为空时用 fallbackDeck：这是安全保护，正常情况下卡组一定有 10 张，只有直接进战斗场景测试时才会空。
+    /// </summary>
+    void PrepareDrawPileFromRun()
+    {
+        drawPile.Clear();
+        hand.Clear();
+        discardPile.Clear();
+
+        List<CardData> sourceDeck = null;
+        if (GameManager.Instance != null && GameManager.Instance.Deck.Count > 0)
+        {
+            sourceDeck = GameManager.Instance.Deck;
+        }
+        else
+        {
+            Debug.LogWarning("GameManager 的卡组是空的，本场战斗改用 fallbackDeck 兜底。");
+            sourceDeck = fallbackDeck;
+        }
+
+        foreach (CardData card in sourceDeck)
+        {
+            if (card != null)
+            {
+                drawPile.Add(card);
+            }
+        }
+
+        // 开局就打乱抽牌堆。卡组的排列是按卡的种类堆在一起的（先 5 张运行指令，再 5 张沙盒隔离），
+        // 不打乱的话，第一回合抽到的牌永远是同一种，玩家每局开头都一样。
+        // 这一步只在战斗开始时做一次，之后牌库空了的刷新仍然按原来的规则洗牌。
+        ShuffleDrawPile();
+    }
+
+    /// <summary>
+    /// 玩家回合开始。按规则依次做：清护盾、回满算力、带宽截断再恢复、结算 buff 和毒、抽牌，然后进入出牌阶段。
+    /// 调用时机：战斗开始时，以及怪物回合结束后，由 Start 或 EnterEnemyTurn 调用。
+    /// 没有参数，也没有返回值。会修改玩家护盾、算力、带宽、buff，并把牌从抽牌堆抽进手牌。
+    /// 为什么先清护盾再结算其他：护盾是本回合的防御，要先清掉上一回合的，新回合才从零算起。
     /// </summary>
     void EnterPlayerTurnStart()
     {
         currentState = BattleState.PlayerTurnStart;
 
-        player.CurrentCompute = player.MaxCompute;
-        player.RestoreBandwidth(BandwidthRecoveredEachTurn);
-        DrawCards(CardsDrawnEachTurn);
+        // 第 1 步：清零玩家护盾。保留比例默认为 0，所以会全部清零。
+        player.ClearShieldForNewTurn();
 
-        Debug.Log("玩家回合开始。算力已回满，带宽恢复 1 点，抽了 " + CardsDrawnEachTurn + " 张牌。");
+        // 第 2 步：算力回满。
+        player.CurrentCompute = player.MaxCompute;
+
+        // 带宽先截断到上限，超出的部分直接消失，然后再恢复 1 点。
+        // 为什么先截断：规则要求超出上限的带宽不能留到下一回合，否则带宽会一直攒着超过上限。
+        player.CurrentBandwidth = Mathf.Min(player.CurrentBandwidth, player.MaxBandwidth);
+        player.RestoreBandwidth(BandwidthRecoveredEachTurn);
+
+        // 第 3 步：结算玩家身上的 buff 和毒，按施加顺序依次触发。
+        SettleBuffs(player);
+
+        // 玩家可能在毒伤中死亡，这时要立即判负，不继续后面的流程。
+        if (player.IsDead)
+        {
+            EnterBattleLose();
+            return;
+        }
+
+        // 第 4 步：抽牌。首回合 5 张，之后每回合 3 张。
+        int drawCount = hasFirstTurnStarted ? NormalTurnDrawCount : FirstTurnDrawCount;
+        hasFirstTurnStarted = true;
+        DrawCards(drawCount);
+
+        // 这里打印的是回合开始后手牌的真实张数，不是应该抽的数量，方便发现牌库不够的情况。
+        Debug.Log("玩家回合开始。护盾已清零，算力已回满，带宽已结算。应抽 " + drawCount + " 张，手里现在有 " + hand.Count + " 张。");
         EnterPlayerTurn();
     }
 
     /// <summary>
-    /// 进入出牌阶段，并预告怪物这一轮准备做什么。预告里不写具体数值。
+    /// 进入出牌阶段。玩家可以在这一阶段点卡或结束回合。
+    /// 调用时机：玩家回合开始流程结束后，由 EnterPlayerTurnStart 调用。
+    /// 没有参数，也没有返回值。会修改 currentState，并为每个怪物决定本回合的意图。
+    /// 为什么怪物意图在这里才决定：玩家需要在出牌前知道怪物下一步会干什么，才能决定怎么打。
     /// </summary>
     void EnterPlayerTurn()
     {
         currentState = BattleState.PlayerTurn;
+        PrepareEnemyIntents();
         AnnounceEnemyIntent();
     }
 
     /// <summary>
-    /// 给界面上的“结束回合”按钮调用。只有出牌阶段可以结束回合。
-    /// 没打出的手牌送入弃牌堆，然后轮到敌人行动。
-    /// 大纲还没规定手牌要不要保留；先弃掉，下一回合的 5 张牌才抽得出来。
+    /// 玩家点“结束回合”按钮时调用。按规则进行玩家回合的结束阶段，然后进入怪物回合。
+    /// 调用时机：玩家点结束回合按钮，由 BattleUITest.EndTurn 调用。
+    /// 没有参数，也没有返回值。副作用：剩余手牌进弃牌堆、召唤物依次行动，然后进入怪物回合。
+    /// 为什么要先检查阶段：只有出牌阶段可以结束回合，避免在别的阶段被误触发。
     /// </summary>
     public void EndPlayerTurn()
     {
@@ -125,43 +265,162 @@ public class BattleManager : MonoBehaviour
             return;
         }
 
+        // 第 6 步：回合结束。先把剩余手牌全部弃掉。
+        // 目前没有“保留”效果，所以全部弃掉。保留效果以后加入时，会在这里跳过被保留的牌。
         discardPile.AddRange(hand);
         hand.Clear();
+
+        // 召唤物依次行动。
+        SummonsActAtTurnEnd();
+
+        // 召唤物可能把怪物全部打死，这时立即胜利，不再进入怪物回合。
+        RemoveDeadEnemiesFromList();
+        if (enemies.Count == 0)
+        {
+            EnterBattleWin();
+            return;
+        }
+
+        // 先手判断：默认玩家先手。enemyActsFirstThisRound 留给效果系统在需要时设置。
+        // 这一版只实现默认先手，所以这里直接进入怪物回合。
         EnterEnemyTurn();
     }
 
     /// <summary>
-    /// 敌人执行当前意图。攻击打玩家 5 点，防御给自己加 5 点护盾。
-    /// 执行完换成另一种意图，再交回玩家回合开始。玩家被击败则停在失败。
+    /// 怪物回合。按规则依次做：清护盾、结算 buff 和毒、从左到右执行意图，然后交回玩家回合开始。
+    /// 调用时机：玩家结束回合后，由 EndPlayerTurn 调用。
+    /// 没有参数，也没有返回值。会修改怪物护盾、怪物 buff，并对玩家造成伤害。
+    /// 为什么怪物护盾在回合开始清零：和玩家一样，防御只在自己的回合里有用，不能一直攒着。
     /// </summary>
     void EnterEnemyTurn()
     {
         currentState = BattleState.EnemyTurn;
 
-        if (currentIntent == EnemyIntent.Attack)
+        // 第 1 步：清零每个怪物的护盾。
+        foreach (EnemyStatus enemy in enemies)
         {
-            player.TakeDamage(TestEnemyAttackDamage);
-            Debug.Log("怪物发动攻击，造成 " + TestEnemyAttackDamage + " 点伤害。");
+            enemy.ClearShieldForNewTurn();
+        }
 
+        // 第 2 步：结算每个怪物身上的 buff 和毒。毒可能让怪物死亡，所以结算后要移除死掉的怪物。
+        // 复制一份再遍历，因为结算过程中列表可能被修改。
+        foreach (EnemyStatus enemy in new List<EnemyStatus>(enemies))
+        {
+            SettleBuffs(enemy);
+        }
+        RemoveDeadEnemiesFromList();
+
+        if (enemies.Count == 0)
+        {
+            EnterBattleWin();
+            return;
+        }
+
+        // 第 3 步：从左到右执行每个怪物的意图。
+        // 复制一份再遍历，防止怪物中途死亡被移除时，下标错位。
+        List<EnemyStatus> actingEnemies = new List<EnemyStatus>(enemies);
+        foreach (EnemyStatus enemy in actingEnemies)
+        {
+            // 每个怪物行动前都要检查玩家是否还活着，玩家死了立即判负。
             if (player.IsDead)
             {
                 EnterBattleLose();
                 return;
             }
-        }
-        else
-        {
-            enemy.GainShield(TestEnemyShieldGain);
-            Debug.Log("怪物进行防御，获得 " + TestEnemyShieldGain + " 点护盾。");
+
+            ExecuteEnemyIntent(enemy);
         }
 
-        currentIntent = currentIntent == EnemyIntent.Attack ? EnemyIntent.Defend : EnemyIntent.Attack;
+        if (player.IsDead)
+        {
+            EnterBattleLose();
+            return;
+        }
+
+        // 怪物回合结束，回到玩家回合开始。
         EnterPlayerTurnStart();
     }
 
     /// <summary>
-    /// 尝试打出一张牌。资源够、而且这张牌在手里，才会扣费并结算。
-    /// 返回 true 表示已经打出；返回 false 表示这次出牌被拒绝。
+    /// 执行一个怪物本回合的意图。攻击会打玩家或召唤物，防御会给怪物加护盾，强化会给怪物加 buff。
+    /// 调用时机：怪物回合里，按从左到右的顺序依次调用。
+    /// 参数 enemy：要执行意图的怪物。
+    /// 没有返回值。副作用：可能扣玩家血、扣召唤物血、给怪物加护盾或 buff，并把行动循环向后移一格。
+    /// 为什么攻击要先打召唤物：规则是召唤物先挡伤害，溢出的伤害不转给玩家。
+    /// </summary>
+    void ExecuteEnemyIntent(EnemyStatus enemy)
+    {
+        EnemyIntent intent = enemy.intentThisTurn;
+        EnemyTurnData turn = GetCurrentTurnData(enemy);
+
+        if (intent == EnemyIntent.Attack)
+        {
+            // 攻击次数和伤害值来自行动循环。没有配置时用测试默认值。
+            int damage = turn != null && turn.actions.Count > 0 ? turn.actions[0].amount : FallbackAttackDamage;
+            int hitCount = turn != null && turn.actions.Count > 0 ? Mathf.Max(1, turn.actions[0].hitCount) : 1;
+
+            // 每一段伤害都单独选目标：先打最早召唤的召唤物，召唤物没了再打玩家。
+            // 溢出的伤害不会转给下一个召唤物，也不会转给玩家。
+            for (int hit = 0; hit < hitCount; hit++)
+            {
+                AttackSummonOrPlayer(damage);
+            }
+        }
+        else if (intent == EnemyIntent.Defend)
+        {
+            int shield = turn != null && turn.actions.Count > 0 ? turn.actions[0].amount : FallbackShieldGain;
+            enemy.GainShield(shield);
+        }
+        else if (intent == EnemyIntent.Buff)
+        {
+            // 强化意图：给怪物自己加攻击加成。目前只做记录，效果细节在后续卡牌和怪物数据完成后补充。
+            enemy.AddBuff(BuffType.Strength, 1);
+        }
+        else
+        {
+            // 未知意图：具体效果按 specialId 分派。目前还没有分派表，先打印提示，不做任何事。
+            string specialId = turn != null && turn.actions.Count > 0 ? turn.actions[0].specialId : "";
+            Debug.LogWarning("未知意图还没有对应的效果，specialId = \"" + specialId + "\"。");
+        }
+
+        // 行动循环向后移动一格，下回合就是下一个意图。
+        enemy.cycleIndex++;
+    }
+
+    /// <summary>
+    /// 攻击一次：先打最早召唤的召唤物，召唤物没了才打玩家。溢出的伤害直接消失。
+    /// 调用时机：怪物每一段攻击时调用。
+    /// 参数 damage：这一段的伤害值。
+    /// 为什么溢出不转给下一个：规则定的是每段伤害独立结算，溢出的部分就是浪费，不会转给别人。
+    /// </summary>
+    void AttackSummonOrPlayer(int damage)
+    {
+        if (summons.Count > 0)
+        {
+            SummonUnit target = summons[0];
+            target.health -= damage;
+            Debug.Log("怪物攻击了召唤物【" + target.name + "】，造成 " + damage + " 点伤害。");
+
+            // 召唤物生命归零就移除。溢出的伤害不会转给玩家。
+            if (target.health <= 0)
+            {
+                summons.RemoveAt(0);
+                Debug.Log("召唤物【" + target.name + "】被击毁。");
+            }
+            return;
+        }
+
+        player.TakeDamage(damage);
+        Debug.Log("怪物攻击了玩家，造成 " + damage + " 点伤害。");
+    }
+
+    /// <summary>
+    /// 给界面上的“打出一张牌”调用。资源够、牌在手里，才会扣费并结算效果。
+    /// 调用时机：玩家在界面上点了一张手牌按钮，由 BattleUITest 调用。
+    /// 参数 card：要打出的卡牌数据。传入 null 或不在手里的牌会被拒绝。
+    /// 返回值 bool：true 表示打出成功，false 表示被拒绝（阶段不对、没有这张牌、或资源不够）。
+    /// 副作用：扣算力和带宽，把牌移到弃牌堆，然后按 effects 依次结算。
+    /// 为什么先扣资源再结算：资源不够就不能打，先检查、扣除，确认成功后效果才生效。
     /// </summary>
     public bool TryPlayCard(CardData card)
     {
@@ -186,26 +445,18 @@ public class BattleManager : MonoBehaviour
         bool hasEnoughResources = player.TryConsumeResources(card.computeCost, card.bandwidthCost);
         if (!hasEnoughResources)
         {
-            Debug.Log("资源不足");
+            Debug.Log("资源不足。");
             return false;
         }
 
         hand.Remove(card);
         discardPile.Add(card);
 
-        if (card.damage > 0)
-        {
-            enemy.TakeDamage(card.damage);
-        }
+        ApplyCardEffects(card);
 
-        if (card.defense > 0)
-        {
-            player.GainShield(card.defense);
-        }
-
-        Debug.Log(BuildPlayLog(card));
-
-        if (enemy.IsDead)
+        // 如果效果导致所有怪物死亡，立即胜利，不再继续。
+        RemoveDeadEnemiesFromList();
+        if (enemies.Count == 0)
         {
             EnterBattleWin();
         }
@@ -214,33 +465,269 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 拼出打牌日志。伤害句式固定为“打出了【卡名】，造成 6 点伤害”。
-    /// 只有防御时写获得护盾；两种都有时两句都写。
+    /// 按顺序结算一张卡的所有效果。
+    /// 调用时机：TryPlayCard 扣完资源、牌进入弃牌堆之后调用。
+    /// 参数 card：正在打出的卡。
+    /// 为什么是按列表顺序：卡牌的效果有先后关系，比如先加护盾再造成伤害，和先伤害再加护盾结果不同，所以要按写的顺序来。
     /// </summary>
-    string BuildPlayLog(CardData card)
+    void ApplyCardEffects(CardData card)
     {
-        string text = "打出了【" + card.cardName + "】";
-
-        if (card.damage > 0 && card.defense > 0)
+        // 迁移过渡：如果卡还在用旧的 damage 和 defense 字段，没有 effects，就按旧字段结算。
+        // 4 张卡迁移到 effects 之后，这段兼容代码会删掉。
+        if (card.effects.Count == 0)
         {
-            return text + "，造成 " + card.damage + " 点伤害，获得 " + card.defense + " 点护盾";
+            if (card.damage > 0)
+            {
+                DealDamageToTarget(card.damage);
+            }
+            if (card.defense > 0)
+            {
+                player.GainShield(card.defense);
+            }
+            return;
         }
 
-        if (card.damage > 0)
+        foreach (CardEffect effect in card.effects)
         {
-            return text + "，造成 " + card.damage + " 点伤害";
+            ApplySingleEffect(effect, card);
         }
-
-        if (card.defense > 0)
-        {
-            return text + "，获得 " + card.defense + " 点护盾";
-        }
-
-        return text;
     }
 
     /// <summary>
-    /// 从牌库顶抽指定张数。牌库空了就把弃牌堆洗回去。两边都空就停止。
+    /// 结算一条效果。根据效果种类分派到具体的处理。
+    /// 参数 effect：这一条效果的数据。参数 card：所属的卡，用来判断目标类型。
+    /// 为什么用 switch：每种效果的处理完全不同，分开写比混在一起好读。
+    /// </summary>
+    void ApplySingleEffect(CardEffect effect, CardData card)
+    {
+        switch (effect.effectType)
+        {
+            case CardEffectType.Damage:
+                DealDamageToTarget(effect.amount);
+                break;
+
+            case CardEffectType.Shield:
+                // 护盾永远加给玩家自己，不看目标类型。
+                player.GainShield(effect.amount);
+                break;
+
+            case CardEffectType.Poison:
+                ApplyPoisonToEnemies(effect.amount, card.targetType);
+                break;
+
+            case CardEffectType.Draw:
+                // 抽牌也是玩家自己的动作。抽牌同样受手牌上限 10 张约束。
+                DrawCards(effect.amount);
+                break;
+
+            case CardEffectType.Summon:
+                SummonUnitFromEffect(effect);
+                break;
+
+            default:
+                Debug.LogWarning("遇到了未知的效果种类：" + effect.effectType);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// 对目标造成伤害。目前卡牌的目标还没有让玩家选，所以先打最左边那个怪物，目标选择做好后再改。
+    /// 参数 amount：伤害值。
+    /// 为什么先打最左边：规则里“召唤物攻击最左边的敌人”也是这个顺序，保持一致，玩家容易预测。
+    /// </summary>
+    void DealDamageToTarget(int amount)
+    {
+        if (enemies.Count == 0)
+        {
+            return;
+        }
+
+        enemies[0].TakeDamage(amount);
+        RemoveDeadEnemiesFromList();
+    }
+
+    /// <summary>
+    /// 对怪物施加毒。单体只给第一个怪物，全体给所有怪物。
+    /// 参数 stacks：毒的层数。参数 targetType：卡牌的目标类型，决定施加给谁。
+    /// 为什么毒要用层数：规则定的是每次触发造成等于当前层数的伤害，然后层数减 1。
+    /// </summary>
+    void ApplyPoisonToEnemies(int stacks, CardTargetType targetType)
+    {
+        if (targetType == CardTargetType.AllEnemies)
+        {
+            foreach (EnemyStatus enemy in enemies)
+            {
+                enemy.AddBuff(BuffType.Poison, stacks);
+            }
+        }
+        else if (enemies.Count > 0)
+        {
+            enemies[0].AddBuff(BuffType.Poison, stacks);
+        }
+    }
+
+    /// <summary>
+    /// 结算玩家身上的 buff。目前只有毒需要每回合结算。
+    /// 调用时机：玩家回合开始时调用一次。
+    /// 参数 target：玩家自己。
+    /// 规则：毒每次触发造成等于当前层数的伤害，然后层数减 1，减到 0 就消失。毒无视护盾，不触发反击。
+    /// 为什么按施加顺序：规则要求 buff 按施加的先后顺序触发，所以先排序再处理。
+    /// </summary>
+    void SettleBuffs(PlayerStatus target)
+    {
+        List<BuffEntry> ordered = GetBuffsInApplyOrder(target.buffs);
+
+        foreach (BuffEntry buff in ordered)
+        {
+            if (buff.type == BuffType.Poison)
+            {
+                int damage = buff.stacks;
+                target.TakePoisonDamage(damage);
+                buff.stacks--;
+                Debug.Log("玩家身上的毒触发，造成 " + damage + " 点伤害，剩余 " + buff.stacks + " 层。");
+            }
+            else if (buff.type == BuffType.Strength)
+            {
+                TickStrengthDuration(buff, "玩家");
+            }
+        }
+
+        target.RemoveEmptyBuffs();
+    }
+
+    /// <summary>
+    /// 把一组 buff 按施加的先后顺序排好，返回一份新列表。
+    /// 调用时机：结算 buff 之前调用。
+    /// 参数 buffs：原始的 buff 列表。返回值：按 appliedOrder 从小到大排好的副本。
+    /// 为什么返回副本：结算过程中会修改 buff 的层数，如果直接排序原列表，会打乱角色自己保存的顺序。
+    /// </summary>
+    List<BuffEntry> GetBuffsInApplyOrder(List<BuffEntry> buffs)
+    {
+        List<BuffEntry> ordered = new List<BuffEntry>(buffs);
+        ordered.Sort((a, b) => a.appliedOrder.CompareTo(b.appliedOrder));
+        return ordered;
+    }
+
+    /// <summary>
+    /// 结算一次强化的持续时间：每次触发后剩余回合数减 1，减到 0 或以下就把层数清零，之后由 RemoveEmptyBuffs 移除。
+    /// 调用时机：结算 buff 时，遇到强化类 buff 就调用。
+    /// 参数 buff：要结算的强化。参数 ownerName：用于日志，显示是谁身上的。
+    /// 为什么持续时间为 -1 不处理：-1 表示不按时间消失，比如永久强化，所以这种情况直接跳过。
+    /// 注意：强化的具体回合数还没有定，目前只有怪物的 Buff 意图会加强化，数值以后再填。
+    /// </summary>
+    void TickStrengthDuration(BuffEntry buff, string ownerName)
+    {
+        if (buff.remainingTurns < 0)
+        {
+            return;
+        }
+
+        buff.remainingTurns--;
+        if (buff.remainingTurns <= 0)
+        {
+            buff.stacks = 0;
+            Debug.Log(ownerName + "身上的强化已到期，移除。");
+        }
+    }
+
+    /// <summary>
+    /// 结算怪物身上的 buff。和玩家的版本规则相同，只是对象不同。
+    /// 调用时机：怪物回合开始时，对每个怪物调用一次。
+    /// 参数 target：要结算的怪物。
+    /// 为什么怪物也要结算毒：玩家给怪物下的毒要在怪物回合里生效。
+    /// </summary>
+    void SettleBuffs(EnemyStatus target)
+    {
+        List<BuffEntry> ordered = GetBuffsInApplyOrder(target.buffs);
+
+        foreach (BuffEntry buff in ordered)
+        {
+            if (buff.type == BuffType.Poison)
+            {
+                int damage = buff.stacks;
+                target.TakePoisonDamage(damage);
+                buff.stacks--;
+                Debug.Log("怪物身上的毒触发，造成 " + damage + " 点伤害，剩余 " + buff.stacks + " 层。");
+            }
+            else if (buff.type == BuffType.Strength)
+            {
+                TickStrengthDuration(buff, "怪物");
+            }
+        }
+
+        target.RemoveEmptyBuffs();
+    }
+
+    /// <summary>
+    /// 召唤一个单位。召唤物数量达到上限 3 个时，顶掉最早召唤的那个。
+    /// 调用时机：卡牌效果里的召唤效果触发时，由 ApplySingleEffect 调用。
+    /// 参数 effect：召唤效果的数据，包含攻击力、生命、行动次数。
+    /// 为什么顶掉最早的：规则定的是上限 3 个，新召唤的会替换最旧的，保证场上总能有最新的单位。
+    /// </summary>
+    void SummonUnitFromEffect(CardEffect effect)
+    {
+        if (summons.Count >= MaxSummonCount)
+        {
+            summons.RemoveAt(0);
+            Debug.Log("召唤物已达上限，最早的召唤物被顶掉。");
+        }
+
+        SummonUnit unit = new SummonUnit
+        {
+            name = "召唤物",
+            attack = effect.amount,
+            health = effect.summonHealth,
+            actionsLeft = effect.summonActions,
+            summonOrder = nextSummonOrder
+        };
+        nextSummonOrder++;
+        summons.Add(unit);
+
+        Debug.Log("召唤了一个召唤物，攻击 " + unit.attack + "，生命 " + unit.health + "，可行动 " + unit.actionsLeft + " 次。");
+    }
+
+    /// <summary>
+    /// 玩家回合结束时，召唤物依次行动。按召唤先后，先召唤的先行动。
+    /// 调用时机：玩家点结束回合，剩余手牌弃掉之后，由 EndPlayerTurn 调用。
+    /// 没有参数，也没有返回值。副作用：每个召唤物攻击最左边的怪物，行动次数减 1，用完就消失。
+    /// 注意：刚被召唤的单位也会在当回合结束时行动。
+    /// </summary>
+    void SummonsActAtTurnEnd()
+    {
+        // 按召唤先后排序，先召唤的先行动。
+        summons.Sort((a, b) => a.summonOrder.CompareTo(b.summonOrder));
+
+        // 复制一份再遍历，因为召唤物可能在行动中被移除。
+        List<SummonUnit> snapshot = new List<SummonUnit>(summons);
+        foreach (SummonUnit unit in snapshot)
+        {
+            RemoveDeadEnemiesFromList();
+            if (enemies.Count == 0)
+            {
+                break;
+            }
+
+            // 召唤物每次攻击都打当前最左边还活着的怪物。
+            enemies[0].TakeDamage(unit.attack);
+            unit.actionsLeft--;
+            Debug.Log("召唤物【" + unit.name + "】攻击了最左边的怪物，造成 " + unit.attack + " 点伤害。");
+
+            if (unit.actionsLeft <= 0)
+            {
+                summons.Remove(unit);
+            }
+        }
+
+        RemoveDeadEnemiesFromList();
+    }
+
+    /// <summary>
+    /// 从牌库顶抽指定张数。牌库空了就把弃牌堆洗回去。两边都空就停止，不报错。
+    /// 调用时机：玩家回合开始时，以及卡牌的抽牌效果触发时调用。
+    /// 参数 count：要抽的张数。
+    /// 副作用：把抽牌堆最上面的牌移到手牌里。手牌已有 10 张时，抽到的牌直接进弃牌堆。
+    /// 为什么一张一张抽：每抽一张前都要检查牌库是否为空，才能做到“抽完剩下的、洗牌、再接着抽”。
+    /// 为什么手牌满了直接进弃牌堆：手牌上限是硬性的，超出的牌没地方放，界面也排不下，所以丢进弃牌堆。
     /// </summary>
     void DrawCards(int count)
     {
@@ -256,14 +743,25 @@ public class BattleManager : MonoBehaviour
 
             CardData drawnCard = drawPile[0];
             drawPile.RemoveAt(0);
+
+            // 手牌已满 10 张，这张牌直接进弃牌堆，不进手牌。
+            if (hand.Count >= MaxHandSize)
+            {
+                discardPile.Add(drawnCard);
+                Debug.Log("手牌已满 " + MaxHandSize + " 张，【" + drawnCard.cardName + "】直接进入弃牌堆。");
+                continue;
+            }
+
             hand.Add(drawnCard);
             Debug.Log("抽到了【" + drawnCard.cardName + "】。");
         }
     }
 
     /// <summary>
-    /// 牌库还有牌，或者弃牌堆也是空的，就什么都不做。
-    /// 只有牌库空了且弃牌堆有牌时，才把弃牌全部移回牌库并打乱。
+    /// 抽牌堆空了就把弃牌堆整体洗回抽牌堆。抽牌堆还有牌，或弃牌堆也是空的，就什么都不做。
+    /// 调用时机：DrawCards 每抽一张之前调用一次。
+    /// 副作用：可能把弃牌堆全部移回抽牌堆，并打乱顺序。
+    /// 为什么要打乱：不打乱的话，洗回来的牌顺序和上一轮一样，玩家每次都会抽到同样的牌。
     /// </summary>
     void RefillDrawPileIfEmpty()
     {
@@ -275,11 +773,13 @@ public class BattleManager : MonoBehaviour
         drawPile.AddRange(discardPile);
         discardPile.Clear();
         ShuffleDrawPile();
-        Debug.Log("弃牌堆已洗回牌库。");
+        Debug.Log("弃牌堆已洗回抽牌堆。");
     }
 
     /// <summary>
-    /// 打乱牌库顺序。从最后一张开始，每次和前面的随机一张交换。
+    /// 打乱抽牌堆的顺序。用 Fisher-Yates 方法：从最后一张开始，每次和前面随机一张交换。
+    /// 调用时机：两处。一是战斗开始、抽牌堆刚装好时，由 PrepareDrawPileFromRun 调用；二是抽牌堆空了、弃牌堆洗回来时，由 RefillDrawPileIfEmpty 调用。
+    /// 为什么用这个方法：它能让每种排列出现的概率相等，比随便乱换更公平。
     /// </summary>
     void ShuffleDrawPile()
     {
@@ -293,23 +793,110 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 在控制台预告怪物意图，不写出攻击或护盾的具体数字。
+    /// 为每个怪物决定本回合的意图。从它自己的行动循环里取出当前回合的第一条行动类型。
+    /// 调用时机：每次进入出牌阶段时调用，让玩家能看到怪物下一步的意图。
+    /// 没有参数，也没有返回值。会修改每个怪物的 intentThisTurn。
+    /// 为什么用循环：怪物的行动是按固定顺序重复的，玩家可以根据规律预测，形成策略。
     /// </summary>
-    void AnnounceEnemyIntent()
+    void PrepareEnemyIntents()
     {
-        if (currentIntent == EnemyIntent.Attack)
+        foreach (EnemyStatus enemy in enemies)
         {
-            Debug.Log("怪物正在准备攻击...");
-        }
-        else
-        {
-            Debug.Log("怪物正在准备防御...");
+            enemy.intentThisTurn = GetIntentFromCycle(enemy);
         }
     }
 
     /// <summary>
-    /// 敌人被击败。停在胜利状态，打印提示，生成本场的全部奖池，然后打开奖励主面板。
-    /// 不切换场景，玩家在面板里选择奖池、做出选择后，由奖励面板负责返回地图。
+    /// 从怪物的行动循环里取出它本回合的意图。没有配置循环时，用测试用的攻击与防御交替。
+    /// 调用时机：PrepareEnemyIntents 里，每个怪物调用一次。
+    /// 参数 enemy：要查询的怪物。返回值是这个怪物本回合的意图类型。
+    /// 为什么没配置时交替：这样即使还没做怪物数据，战斗也能跑起来，方便测试。
+    /// </summary>
+    EnemyIntent GetIntentFromCycle(EnemyStatus enemy)
+    {
+        EnemyTurnData turn = GetCurrentTurnData(enemy);
+
+        if (turn == null)
+        {
+            // 测试兜底：偶数回合攻击，奇数回合防御。
+            return enemy.cycleIndex % 2 == 0 ? EnemyIntent.Attack : EnemyIntent.Defend;
+        }
+
+        if (turn.actions == null || turn.actions.Count == 0)
+        {
+            return EnemyIntent.Attack;
+        }
+
+        return turn.actions[0].intent;
+    }
+
+    /// <summary>
+    /// 取出怪物当前回合对应的行动数据。没有配置行动循环时返回 null。
+    /// 调用时机：决定意图、执行意图时都会用到。
+    /// 参数 enemy：要查询的怪物。返回值是本回合的 EnemyTurnData，没有则为 null。
+    /// 为什么集中在一个方法里取：攻击、防御、强化都要从同一个地方取回合数据，避免各写各的导致不一致。
+    /// </summary>
+    EnemyTurnData GetCurrentTurnData(EnemyStatus enemy)
+    {
+        if (enemy.patternCycle == null || enemy.patternCycle.Count == 0)
+        {
+            return null;
+        }
+
+        int turnIndex = enemy.cycleIndex % enemy.patternCycle.Count;
+        return enemy.patternCycle[turnIndex];
+    }
+
+    /// <summary>
+    /// 把已经死亡的怪物从列表里移除。怪物死亡后不能再行动，也不能被选为目标。
+    /// 调用时机：怪物受伤、毒伤、召唤物攻击之后都会调用一次。
+    /// 没有参数，也没有返回值。副作用：enemies 列表变短。
+    /// 为什么要立即移除：规则要求死亡立即移除，否则死掉的怪物还会被选为目标或行动。
+    /// </summary>
+    void RemoveDeadEnemiesFromList()
+    {
+        for (int i = enemies.Count - 1; i >= 0; i--)
+        {
+            if (enemies[i] == null || enemies[i].IsDead)
+            {
+                Debug.Log("怪物已被击败，从战场上移除。");
+                enemies.RemoveAt(i);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 在控制台预告每个怪物的意图，不写出攻击或护盾的具体数字。
+    /// 调用时机：进入出牌阶段时，由 EnterPlayerTurn 调用。
+    /// 为什么不写数字：规则要求怪物意图只用图标表示，数值让玩家自己判断。
+    /// </summary>
+    void AnnounceEnemyIntent()
+    {
+        for (int i = 0; i < enemies.Count; i++)
+        {
+            switch (enemies[i].intentThisTurn)
+            {
+                case EnemyIntent.Attack:
+                    Debug.Log("第 " + (i + 1) + " 个怪物正在准备攻击...");
+                    break;
+                case EnemyIntent.Defend:
+                    Debug.Log("第 " + (i + 1) + " 个怪物正在准备防御...");
+                    break;
+                case EnemyIntent.Buff:
+                    Debug.Log("第 " + (i + 1) + " 个怪物正在准备强化...");
+                    break;
+                default:
+                    Debug.Log("第 " + (i + 1) + " 个怪物的意图未知...");
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 怪物全部死亡，战斗胜利。停在胜利状态，生成本场奖池，然后打开奖励主面板。
+    /// 调用时机：怪物列表被清空时，由 EndPlayerTurn、EnterEnemyTurn、TryPlayCard 调用。
+    /// 没有参数，也没有返回值。副作用：状态变为胜利，奖励面板打开。
+    /// 为什么停在胜利而不切场景：奖励面板就在这个场景里，玩家在面板里选完后再由面板负责返回地图。
     /// </summary>
     void EnterBattleWin()
     {
@@ -327,8 +914,23 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
+    /// 玩家死亡，战斗失败。停在失败状态，不再开始下一回合。
+    /// 调用时机：玩家生命归零的任何时刻，由调用方立即调用。
+    /// 没有参数，也没有返回值。副作用：状态变为失败。
+    /// 为什么立即停下：规则要求玩家死亡立即结束，后面的流程不能再执行。
+    /// </summary>
+    void EnterBattleLose()
+    {
+        currentState = BattleState.BattleLose;
+        Debug.Log("战斗失败。");
+    }
+
+    /// <summary>
     /// 按配置生成本场战斗的全部奖池。程序奖池从 allCards 抽卡，硬件奖池从 allEquipments 抽装备。
     /// 每个奖池独立抽 3 个选项，生成后就固定下来，之后不会再变。
+    /// 调用时机：战斗胜利时，由 EnterBattleWin 调用。
+    /// 返回值：所有奖池的列表。
+    /// 为什么奖池要固定：如果每次打开面板都重新抽，玩家可以一直刷到想要的卡，奖励就没有意义了。
     /// </summary>
     List<RewardPool> CreateRewardPools()
     {
@@ -352,6 +954,8 @@ public class BattleManager : MonoBehaviour
     /// <summary>
     /// 从一个列表里随机抽出 count 个不重复的项目。列表不够时，能抽多少就返回多少。
     /// 做法是复制一份列表，每次随机挑一个，挑中后从副本里删掉，保证不会抽到重复的。
+    /// 参数 source：要抽的来源列表。参数 count：要抽几个。返回值：抽出来的新列表。
+    /// 为什么要复制：直接从原列表删会改掉 Inspector 里的数据，复制一份才安全。
     /// </summary>
     List<T> PickRandomUniqueItems<T>(List<T> source, int count)
     {
@@ -367,14 +971,5 @@ public class BattleManager : MonoBehaviour
         }
 
         return pickedItems;
-    }
-
-    /// <summary>
-    /// 玩家被击败。停在失败，不再开始下一回合。
-    /// </summary>
-    void EnterBattleLose()
-    {
-        currentState = BattleState.BattleLose;
-        Debug.Log("战斗失败。");
     }
 }

@@ -14,6 +14,8 @@ public enum NodeType
 /// <summary>
 /// 地图上一个节点的数据。它只记录类型、所在区域和区域内的层数，不挂在任何场景物体上。
 /// 地图没有分叉，每一层只有一个节点，所以不再记录同层序号。
+///
+/// 和哪些脚本配合：MapGenerator（创建节点），MapUIController（读取节点生成按钮，决定点击后做什么）。
 /// </summary>
 public class MapNode
 {

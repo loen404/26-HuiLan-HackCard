@@ -7,6 +7,9 @@ using UnityEngine.UI;
 /// 1. 点一个选项：把卡牌或装备放进 GameManager，并作废这个奖池。
 /// 2. 点“放弃本次奖励”：什么都不拿，直接作废这个奖池。
 /// 3. 点“返回”：什么都不改，回到主面板。奖池保留，下次点开还是同样的选项。
+///
+/// 和哪些脚本配合：RewardUIController（主面板，打开子面板时把奖池和自己传进来），GameManager（选中的卡牌或硬件写入这里），
+/// RewardPool（奖池数据，负责标记已处理）。
 /// </summary>
 public class RewardSelectionController : MonoBehaviour
 {
@@ -132,6 +135,9 @@ public class RewardSelectionController : MonoBehaviour
 
     /// <summary>
     /// 玩家点了“放弃本次奖励”。什么都不拿，直接作废这个奖池，回到主面板。
+    /// 调用时机：玩家点子面板的“放弃本次奖励”按钮时，由按钮事件调用。
+    /// 没有参数，也没有返回值。副作用：奖池标记为已处理，不往 GameManager 里加任何东西。
+    /// 为什么要单独做“放弃”：玩家可能一个都不想要，允许放弃，不会被迫选一个不要的卡。
     /// </summary>
     void OnDiscardClicked()
     {
@@ -147,6 +153,10 @@ public class RewardSelectionController : MonoBehaviour
     /// <summary>
     /// 玩家点了“返回”。不作废奖池，只关掉子面板，回到主面板。
     /// 奖池的选项没有被改动，下次点开还是同样的选项。
+    /// 调用时机：玩家点击子面板的“返回”按钮时，由按钮事件调用。
+    /// 没有参数，也没有返回值。副作用：把 currentPool 清空、隐藏子面板，并让主面板重新显示。
+    /// 为什么返回不作废奖池：玩家可能只是想看看选项，后悔了想回去选别的，奖池应该保持原样。
+    /// 为什么先保存 owner 再清空 currentPool：清空后就找不到要回去的主面板了，所以先记下来。
     /// </summary>
     void OnBackClicked()
     {
@@ -163,6 +173,9 @@ public class RewardSelectionController : MonoBehaviour
     /// <summary>
     /// 把当前奖池标记为已处理，关掉子面板，回到主面板。
     /// 先保存主面板的引用，再清空 currentPool，保证回到主面板时仍然能找到它。
+    /// 调用时机：玩家选中一个选项，或点“放弃本次奖励”之后。
+    /// 没有参数，也没有返回值。副作用：奖池变为已处理（之后不能再点），子面板隐藏，主面板刷新按钮状态。
+    /// 为什么要标记已处理：奖池固定不刷新，选过或放弃过的奖池不能再拿一次，否则玩家可以无限刷奖励。
     /// </summary>
     void FinishPoolAndReturn()
     {

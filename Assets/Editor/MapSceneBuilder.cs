@@ -8,6 +8,8 @@ using UnityEngine.UI;
 /// 编辑器菜单工具。点击顶部菜单 Tools/一键搭建地图UI，会在当前场景里生成地图界面需要的全部内容：
 /// MapCanvas（画布）、Scroll View（可上下滚动的区域）、节点按钮 Prefab，以及挂好脚本的 MapManager。
 /// 脚本放在 Assets/Editor 文件夹下，只在 Unity 编辑器里运行，不会被打进游戏。
+/// 和哪些脚本配合：MapGenerator 和 MapUIController（生成的 MapManager 上挂着这两个脚本，并自动接好引用）。
+/// 调用时机：点击 Tools/一键搭建地图UI 时运行。
 /// </summary>
 public static class MapSceneBuilder
 {
