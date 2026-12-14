@@ -1,9 +1,10 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
 /// 敌人的战斗状态。把这个脚本拖到敌人物体上即可。
 ///
-/// 敌人目前只记录生命和护盾，不使用算力、带宽。
+/// 敌人目前只记录生命、护盾和行动循环，不使用算力、带宽。
 /// 默认生命上限和当前生命都是 20，护盾从 0 开始。
 /// 受伤时先扣护盾，护盾扣完再扣生命。
 /// </summary>
@@ -21,6 +22,11 @@ public class EnemyStatus : MonoBehaviour
 
     [Tooltip("当前护盾。受伤时优先扣除，不会变成负数。")]
     public int CurrentShield = 0;
+
+    [Header("行动循环")]
+
+    [Tooltip("怪物的行动循环。每一项是一个回合，回合里最多两条行动。打完最后一个回合后从头循环。留空时使用测试用的攻击与防御交替。")]
+    public List<EnemyTurnData> patternCycle = new List<EnemyTurnData>();
 
     /// <summary>
     /// 当前生命小于等于 0 时为 true。
@@ -61,5 +67,26 @@ public class EnemyStatus : MonoBehaviour
         }
 
         CurrentShield += amount;
+    }
+
+    /// <summary>
+    /// 怪物回合开始时清零护盾。怪物没有护盾保留效果，所以直接清零。
+    /// </summary>
+    public void ClearShieldForNewTurn()
+    {
+        CurrentShield = 0;
+    }
+
+    /// <summary>
+    /// 毒造成的伤害。毒无视护盾，直接扣生命。和玩家的 TakePoisonDamage 规则一致。
+    /// </summary>
+    public void TakePoisonDamage(int amount)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+
+        CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
     }
 }

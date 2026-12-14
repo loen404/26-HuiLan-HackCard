@@ -35,11 +35,19 @@ public class CardData : ScriptableObject
 
     [Header("数值")]
 
-    [Tooltip("这张牌造成的伤害。0 表示这张牌不造成伤害。")]
+    [Tooltip("这张牌造成的伤害。0 表示这张牌不造成伤害。旧字段，保留到战斗改造完成后删除，新卡请用 effects。")]
     public int damage = 0;
 
-    [Tooltip("这张牌提供的防御（护盾）。0 表示这张牌不加护盾。")]
+    [Tooltip("这张牌提供的防御（护盾）。0 表示这张牌不加护盾。旧字段，保留到战斗改造完成后删除，新卡请用 effects。")]
     public int defense = 0;
+
+    [Header("效果")]
+
+    [Tooltip("出牌时目标类型。需要选目标的卡，玩家先点卡再点目标。")]
+    public CardTargetType targetType = CardTargetType.None;
+
+    [Tooltip("卡牌效果列表，按顺序依次结算。新卡只用这个列表。")]
+    public List<CardEffect> effects = new List<CardEffect>();
 
     [Header("词条")]
 

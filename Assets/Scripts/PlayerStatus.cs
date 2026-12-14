@@ -26,6 +26,10 @@ public class PlayerStatus : MonoBehaviour
     [Tooltip("当前护盾。受伤时优先扣除，不会变成负数。")]
     public int CurrentShield = 0;
 
+    [Tooltip("回合开始时护盾保留的比例。0 表示全部清零，0.5 表示保留一半（向上取整）。护盾结转卡会改它。")]
+    [Range(0f, 1f)]
+    public float shieldKeepRatio = 0f;
+
     [Header("算力")]
 
     [Tooltip("算力上限。回合开始时通常会恢复到这个数。")]
@@ -69,6 +73,30 @@ public class PlayerStatus : MonoBehaviour
         }
 
         CurrentHealth = Mathf.Max(0, CurrentHealth - damageLeft);
+    }
+
+    /// <summary>
+    /// 回合开始时调用，按保留比例清掉护盾。保留量向上取整，所以护盾为奇数时，多保留的那一点留在护盾里。
+    /// 例如 5 点护盾、保留比例 0.5，保留 ceil(2.5) = 3 点，清掉 2 点。
+    /// </summary>
+    public void ClearShieldForNewTurn()
+    {
+        int keptShield = Mathf.CeilToInt(CurrentShield * shieldKeepRatio);
+        CurrentShield = Mathf.Min(CurrentShield, keptShield);
+    }
+
+    /// <summary>
+    /// 毒造成的伤害。毒无视护盾，直接扣生命，也不会触发任何反击类效果。
+    /// 和普通的 TakeDamage 分开写，就是为了让这两种伤害在代码里不会混用。
+    /// </summary>
+    public void TakePoisonDamage(int amount)
+    {
+        if (amount <= 0)
+        {
+            return;
+        }
+
+        CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
     }
 
     /// <summary>
