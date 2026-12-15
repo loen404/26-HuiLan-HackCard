@@ -23,6 +23,13 @@ alwaysApply: true
 
 Threat 是 0 到 100 的全局数值。它跟地图行为有关，不跟打出卡牌挂钩。提升既带来风险也带来收益。具体数值未定。
 
+## 世界观命名提醒（必须遵守）
+
+本作是赛博网络（黑客入侵数据防火墙）世界观，所有玩家可见的卡名、buff 名、硬件名、节点名、事件文本、界面提示词都应尽量带有网络/程序/安全/数据等赛博感，避免现实里的生物、医学、奇幻或古代词汇（例如“毒”“投毒”“中毒”“魔法”等）。
+
+- 玩家可见的“毒”buff 名称已改为“蠕虫”（内部枚举 `BuffType.Poison` 和效果类型 `CardEffectType.Poison` 暂保持英文不变，只改显示文字；规则里的“毒”指的就是这个蠕虫机制）。
+- 每当设计者提出新的名称、卡名、buff 名、装备名或文案时，如果发现不太符合赛博网络世界观，要及时、简短地提醒设计者并给出 1~2 个更贴合世界观的替选名；不要擅自改名，等设计者确认后再改。
+
 ## 战斗
 
 回合顺序以下方“已定战斗与牌库规则”为准，那里的内容覆盖这一段的旧描述。怪物必须显示下回合意图（攻击、防御、上 Buff），不显示具体数值，用简单图标；同一意图但数值不同时，图标也要有细微差别。玩家初始生命 75。基础牌【运行指令】1 费造成 6 点伤害，【沙盒隔离】1 费获得 5 点护盾。小怪生命 20 到 45，攻击 5 到 10。
@@ -31,7 +38,7 @@ Threat 是 0 到 100 的全局数值。它跟地图行为有关，不跟打出�
 
 以下规则已由设计者确认，写代码时以此为准。
 
-- 开局卡组：10 张，5 张【运行指令】（1 费，6 伤害）和 5 张【沙盒隔离】（1 费，5 护盾）。点“开始游戏”时放进 GameManager.Deck。放弃本局、失败、重新入侵时清空卡组和硬件，下次开始游戏再放入 10 张。
+- 开局卡组：10 张，5 张【运行指令】（1 费，6 伤害）、3 张【沙盒隔离】（1 费，5 护盾）、1 张【蠕虫注入】（2 带宽，对一名敌人施加 5 层蠕虫/毒，白卡，蠕虫词条）和 1 张【守护进程】（2 带宽，召唤一个攻击 6、生命 5、可行动 3 次的召唤物，白卡，多线程词条）。点“开始游戏”时放进 GameManager.Deck。放弃本局、失败、重新入侵时清空卡组和硬件，下次开始游戏再放入 10 张。
 - 手牌上限 10 张，是硬性上限，任何效果都不能让手牌超过 10 张。手牌已有 10 张时再抽牌，多出的牌直接进弃牌堆。
 - 抽牌堆不够时，先抽完剩下的，再把弃牌堆打乱洗回抽牌堆，然后继续抽。两堆都空就停止抽牌，不报错。
 - 毒：没有持续时间，只看层数。每次触发造成等于当前层数的伤害，然后层数减 1，减到 0 就消失。触发时机有回合开始，也有某些卡牌效果。毒不算伤害来源，无视护盾，不触发反击。
@@ -73,3 +80,97 @@ Threat 是 0 到 100 的全局数值。它跟地图行为有关，不跟打出�
 
 - Unity MCP 断开时，先请用户重新连接，不要反复重试。
 - 需要进入 Play 模式运行游戏前，先问用户要不要由他亲自运行，不要直接自己播放。
+
+## 项目进度记录（永久规则，必须维护）
+
+这个规则文件里专门留出下面两块区域记录项目进度，每次工作都必须更新，不能只在心里记：
+
+- **每次开始工作前**：先看“将要做的工作”，在本次要做的这一小步标题上标“【进行中】”，把这次要做的事写清楚、写准确，再动手。
+- **上一步留档**：在“将要做的工作”最上方，始终保留“将要或正在进行”的这一小步的**上一步**，标上“【已完成，留档】”（写简短摘要即可，说明上一小步做了什么）。这是为了万一上下文丢失或需要回溯时，能直接看到上一小步的结果。
+- **每次完成工作后**：把“【进行中】”的整条内容移到“已完成部分”，并从“将要做的工作”里删掉这个进行中条目；同时把上方的留档换成刚完成的这一步（标【已完成，留档】），更早的留档删掉；还没有做的待办照旧保留。
+- **大白话汇报（必须遵守）**：每完成一小步，都要用面向零基础大一新生的大白话向用户简单解释：刚才做了什么（改了哪些文件、为什么这么做）以及接下来准备做什么，然后停下来等用户确认。
+- 原有的“简短告诉用户改了哪些文件、补了哪些注释”与上面的“大白话汇报”不冲突，两条都要执行。
+
+### 已完成部分
+
+只写已经确认做完、并且 Unity 校验 0 错误的功能。
+
+- 主菜单：入场动画（Timeline、跳过、已播过记录）、开始游戏、规则书、设置、退出。
+- 全局数据（GameManager）：跨场景保存卡组/硬件/信用点，开局 10 张基础牌，3 个扇区的地图进度推进。
+- 地图：三区域双线路随机生成与约束校验，地图 UI 按区域显示、灰化不可进入节点、滚轮滚动，节点点击进入战斗。
+- 战斗核心（BattleManager/PlayerStatus/EnemyStatus/CombatTypes）：回合状态机、算力/带宽规则、抽牌/弃牌/洗牌/手牌上限 10、毒与强化、护盾保留比例、怪物意图循环、召唤物、胜负判定、最终 Boss 通关流程、奖池生成。
+- 战斗界面（BattleUITest）：底部一排（抽牌堆、手牌、弃牌堆、结束回合）、怪物区域（意图图标、头像、血量护盾、buff）、先点卡再点目标、牌堆只读弹窗、失败/通关弹窗。
+- 奖励（RewardPool/RewardUIController/RewardSelectionController）：固定奖池、三选一、返回保留、放弃作废、跳过回地图。
+- 数据资产：4 张卡牌（运行指令、沙盒隔离、Card_Bandwidth、Card_Mix）和 2 个预制体（NodeButton、RewardButtonTemplate）。
+- 规则维护：在 `.cursor/rules/cyber-hack-card-roguelike.mdc` 里建立“已完成部分”和“将要做的工作”两个进度分区，并按“开始前登记、完成后归档”的流程维护。
+- 第 1 步：共享功能行 Prefab 与脚本。`Assets/Prefabs/TopBar.prefab`（80px 不透明顶栏，左侧位置文字，右侧设置/背包按钮，挂 TopBarController）；`Assets/Editor/TopBarBuilder.cs`（菜单 Tools/搭建共享功能行，可重复运行）；已放入 MapScene（showMapProgress=true，ScrollView 下移 40px）和 BattleScene（topBar 已接通，玩家三条数值文字与旧敌人血量文字下移 80px，怪物区域和召唤物文字避让）；BattleUITest 在失败/通关弹窗显示时调用 TopBarController.SetVisible(false)；GameManager 增加 currentNode 字段并在 ResetMapProgress 清空（暂未写入，留待第 2 步）。背包按钮目前只有入口。
+- 第 2 步：共享设置弹窗与暂时退出/放弃。`SettingsPopupController`（动态生成：音效/音乐滑块、返回、放弃这场游戏、暂时退出游戏），TopBar 设置按钮接入；`GameManager` 增加 `hasActiveRun`、`ResumePoint resumePoint`、`savedRewardPools`、`showDefeatOnStart`，StartNewRun/ResetRun 同步维护；主菜单 `MainMenuController` 增加 `continueButton` 和按 resumePoint 恢复场景；`Step2SceneBuilder` 菜单生成 MainMenu “继续游戏”按钮并接好引用、按钮组加高；BattleManager 支持 `showDefeatOnStart` 直接失败、`ResumePoint.Reward` 恢复奖池并打开奖励界面；RewardUIController 打开时重置所有奖池 isFinished（选项内容不变）并清理离开奖励时的 resumePoint；地图/战斗/事件/休息进入节点时写 `currentNode` 与 `resumePoint`。
+- 第 3 步：事件面板与休息场景占位。`EventPanelController`（MapScene 内动态弹窗：遮罩+居中面板+标题+占位正文+完成按钮，完成后由 MapUIController 推进节点并刷新地图，弹窗自动置于 TopBar 下方让顶栏可点）；`RestScene.unity` 独立休息区占位场景（摄像机、EventSystem、RestCanvas、空白面板、占位文字、返回地图按钮、TopBar、带开局卡组的 GameManager），`RestSceneController` 点返回推进节点并切回 MapScene；已登记到 Build Settings；点击事件/休息节点不再直接完成推进，改为先进入对应界面。
+- 第 4 步：背包只读面板。`Assets/Scripts/BackpackPanelController.cs`（新增，完全由代码动态生成：遮罩+1100x760 居中面板+标题“背包（只读）”+可滚动列表（ScrollRect+RectMask2D+VerticalLayoutGroup+ContentSizeFitter）+关闭按钮，每次打开前重建内容；卡组按卡牌名合并同名卡显示数量，每行按品质给背景图上色（白/蓝/金），显示算力/带宽消耗和效果描述（description 为空时按 effects 自动拼兜底说明）；硬件区显示名字、effectText、description；全程只读不改任何数据）；`TopBarController.OnBackpackButtonClicked` 接入 `BackpackPanelController.Open`，顶栏五个界面共用；`EquipmentData` 增加 `effectText`（效果短句）和 `description`（背景描述）字段。- 第 4 步后续微调：面板标题改为“背包”（按用户要求去掉“只读”字样，功能仍只读）；修复顶栏“设置”“背包”按钮 y 偏移为 0 导致上半截被屏幕顶部裁掉的问题（`TopBar.prefab` 与 `TopBarBuilder` 均改为 -40，按钮中心对准 80px 顶栏的竖直中线）；关闭按钮改到面板右上角与标题同一行（170x52，不再遮挡列表）；滚动区改为只留标题下方到面板底部 30px，Viewport 加全透明 Image 接收滚轮射线，打开时列表滚回顶部，内容超出时用鼠标滚轮翻动。另建测试硬件 `Assets/Data/Equip_Test_Fan.asset`（散热风扇）并临时挂到 BattleScene 的 GameManager.Hardwares 方便查看背包硬件行（测试用，正式硬件第 10 步再做）。
+- Bug 修复：奖励界面暂时退出再继续游戏时战斗界面与奖励界面堆叠、抽牌堆等按钮仍可点。在 `BattleUITest` 增加 `bottomRowRoot`、`combatUiHiddenForReward` 和 `HideCombatUiForReward()`：Update 检测到 `BattleManager.currentState == BattleState.BattleWin` 且尚未隐藏时，清空选中目标、关闭牌堆弹窗、禁用全部战斗按钮，并隐藏底部一排、怪物区域和左上角数值/buff/召唤物文字；`RefreshEnemyArea` 在隐藏后跳过重建。正常胜利与 `ResumePoint.Reward` 恢复两条路径都会隐藏，失败界面保持原样。已通过临时冒烟测试验证。
+- 临时冒烟测试（最终删除）：`Assets/Scripts/TemporarySmokeTestRunner.cs` + `Assets/Editor/TemporarySmokeTestLauncher.cs`（菜单 Tools/临时测试/运行快速冒烟测试（最终删除）），跑完 47 项检查全部通过（结果写入 Temp/SmokeTestResult.txt）；文件头、菜单名和规则待办均已标注临时测试、最终删除。
+- 第 5 步：buff 悬停说明。新增 `Assets/Scripts/BuffTooltipController.cs`（动态生成鼠标跟随说明面板，不接收鼠标射线防抖，按 Canvas 边界自动夹紧；`BuildDescription` 拼说明：毒写明当前层数、无持续时间、层数到 0 立即消失、每次触发伤害等于层数后减 1、不算伤害来源/无视护盾/不触发反击；强化显示层数和剩余回合；过滤 stacks<=0 的条目）；新增 `Assets/Scripts/BuffHoverTrigger.cs`（实现 IPointerEnterHandler/IPointerExitHandler，绑定 PlayerStatus 或 EnemyStatus，悬停时每帧刷新说明，移出/禁用时隐藏面板）；`BattleUITest` 在 Awake 调 `SetupPlayerBuffHover` 给玩家 buff 文字开启 raycastTarget 并挂触发器，怪物 buff 文字在 `CreateEnemySlot` 挂触发器、`RefreshEnemySlot` 每帧按有无 buff 开关 raycastTarget 并重新绑定当前怪物，失败/通关/奖励隐藏时调用 `BuffTooltipController.Hide()`；临时冒烟测试补充 13 项 buff 悬停检查，共 60 项全部通过。
+- 新卡【蠕虫注入】（原名【投毒指令】，2026-12-16 按世界观命名规则改名为“蠕虫注入”）与开局卡组调整：新增 `Assets/Data/Card_Poison.asset`（白卡 Common，算力 0、带宽 2、targetType=SingleEnemy、effects 为 Poison 5 层、tags 为 Worm，带“对一名敌人施加 5 层蠕虫”描述）；MainMenu 和 RestScene 的 GameManager.startingDeck 由 5 张沙盒隔离改为 4 张沙盒隔离 + 1 张蠕虫注入，BattleScene 的 allCards 加入这张卡；临时冒烟测试更新为 5 运行指令 / 4 沙盒隔离 / 1 蠕虫注入，共 62 项全部通过。
+- “毒”buff 显示名改为“蠕虫”（2026-12-16 按设计者要求）：`BattleUITest.GetBuffName(Poison)` 返回“蠕虫”，`BuffTooltipController.BuildDescription` 的标题与说明改用“蠕虫”，`BackpackPanelController` 兜底效果文字改为“施加 X 层蠕虫”，`Card_Poison.asset` 描述改为“对一名敌人施加 5 层蠕虫”；内部枚举 `BuffType.Poison` / `CardEffectType.Poison` 未改名。规则新增“世界观命名提醒”条款。
+- 强化类有持续时间 buff 的持续时间独立计算（2026-12-16 设计者新要求）：`PlayerStatus.AddBuff` / `EnemyStatus.AddBuff` 中，`turns >= 0` 时每次施加都新建一条 `BuffEntry`，不再合并到旧条目、不刷新旧条目的剩余回合；`turns < 0`（如蠕虫）仍然合并层数。`BattleManager.GetBuffStacks` 累加所有同种条目得出总层数用于伤害加成；`BattleUITest.BuildBuffText` 按种类合并显示总层数并用“/”列出各条剩余回合；`BuffTooltipController.BuildDescription` 按种类汇总（如“强化（共 3 层）”），多条独立记录时逐条列出“X 层，剩余 Y 回合”并注明“各批持续时间独立计算，互不刷新”。临时冒烟测试新增 5 项独立持续时间检查，共 80 项全部通过。
+- 怪物 buff 文字重叠修复（2026-12-16 设计者测试反馈）：`BattleUITest.CreateEnemySlot` 中怪物 buff 文字改为顶部对齐（`TextAnchor.UpperCenter`、pivot (0.5,1)、anchoredPosition y=42，位于血量护盾文字下方）、尺寸 320x80，`BuildBuffText` 每种 buff 单独一行（用 `\n` 分隔），避免多批 buff 文字换行时挤压叠字。
+- 卡名【投毒指令】按世界观命名规则改为【蠕虫注入】（2026-12-16 设计者确认）：`Card_Poison.asset` 的 cardName 改为“蠕虫注入”，临时冒烟测试同步检查卡组里有 1 张【蠕虫注入】和背包合并显示【蠕虫注入】×1。
+- 第 6 步：召唤物右上角小图标。新增 `SummonTooltipController`、`SummonIconTrigger`，`SummonUnit.iconSprite` 预留字段，`BattleUITest` 右上角召唤物小图标与详情面板（悬停/点击固定），失败/通关/奖励时收起，临时冒烟测试 73 项全通过。
+- 第 6 步后续新增需求（已完成）：【守护进程】白卡 `Assets/Data/Card_Summon.asset`（算力 0、带宽 2、targetType=None、effects 为 Summon 攻击 6 / 生命 5 / 行动 3 次、tags=MultiThread，描述“召唤一个攻击 6、生命 5 的召唤物，可行动 3 次后消失。”）；MainMenu/RestScene 的 startingDeck 改为 5 运行指令 + 3 沙盒隔离 + 1 蠕虫注入 + 1 守护进程，BattleScene 的 allCards 加入守护进程（设定里“召唤物攻击 3 回合后消失”理解为行动次数 3 次）。新增正面 buff“强化 Strength”：每层让攻击伤害 +1，不影响蠕虫伤害和召唤物伤害（`BattleManager.DealDamageToTarget` 玩家攻击加 `GetBuffStacks(player.buffs, Strength)`，`ExecuteEnemyIntent` 怪物攻击加自己 Strength 层数；蠕虫走 `TakePoisonDamage`、召唤物走 `SummonsActAtTurnEnd` 都不加成）；`EnemyActionData` 增加 `buffType`、`buffTarget`（新增枚举 `EnemyActionTarget`：Self 给自己 / Player 给玩家）、`durationTurns`；Buff 意图按 `buffTarget` 分派，给玩家时直接 `player.AddBuff`，只锁定玩家不会对召唤物施放；Enemy2 的 `patternCycle` 配置为 1 回合循环：[给自己施加 1 层强化持续 3 回合 + 对玩家施加 3 层蠕虫]；`BuffTooltipController` 强化说明改为“每层让自己打出的攻击伤害 +1，不影响蠕虫伤害和召唤物伤害”；强化持续时间独立计算（见第 115 行说明），临时冒烟测试共 80 项全部通过。
+- buff 悬停说明收尾（2026-12-16，第 5 步后续设计者反馈）：说明文字太多会溢出文本框，且希望鼠标停在哪个 buff 上就只显示对应 buff 的说明。`BuffTooltipController` 新增 `BuildTypeDescription` 只拼指定种类 buff 的说明，`Show` 按 `contentText.preferredHeight` 动态调整面板高度（至少 80，最多贴屏幕上下各留 10px）；`BuffHoverTrigger` 增加 `BindPlayer(player, type)` / `BindEnemy(enemy, type)` 支持绑定具体 `BuffType`。本次收尾：`BattleUITest` 新增 `playerBuffList` 多行容器与 `playerBuffRows` 缓存、`PlayerBuffRowHeight=30`、`PlayerBuffRowWidth=700`、`EnemyBuffRowHeight=26`；`SetupPlayerBuffHover` 生成 `PlayerBuffList` 并隐藏旧 `buffText`（只保留位置参考）；`BuildBuffText` 改为调用新 `BuildBuffLines(buffs, rowTypes)` 同时输出每行文字和对应 buff 类型；`RefreshPlayerBuffRows` 玩家每种 buff 一行、每行单独挂 `BuffHoverTrigger` 并绑定对应 `BuffType`，无 buff 时占位显示“buff：无”并关射线；`CreateEnemySlot` 的 `EnemyBuffs` 改为容器（不再挂 Text），`RefreshEnemySlot` 改调新增的 `RefreshEnemyBuffRows`，怪物每种 buff 一行、按 `preferredHeight` 撑开行高、每行绑定对应 `BuffType`，无 buff 时行隐藏；`HideCombatUiForReward` 同时隐藏 `playerBuffList`。临时冒烟测试更新为检查 `PlayerBuffList`、每行触发器和逐行悬停（悬停蠕虫行只出蠕虫说明、悬停强化行只出强化说明、面板高度 ≥ 文字高度+20）。
+
+### 将要做的工作
+
+每次工作开始前把要做的事写在这里：最上方用“【已完成，留档】”保留上一步的简短摘要，接着用“【进行中】”标出本次正在做的一小步，下面是没有做的待办；做完后把进行中的一整条剪贴到“已完成部分”，并把留档更新为刚完成的这一步。
+为防上下文或输出被截断，下面按优先级拆成 15 小步；每次只做一小步，做完一步就汇报并归档到“已完成部分”，再开始下一步。
+
+**【已完成，留档】buff 悬停说明收尾**（已于 2026-12-16 归档到“已完成部分”，简版：`BattleUITest` 玩家/怪物 buff 改为按种类分行显示，每行单独挂 `BuffHoverTrigger` 并绑定对应 `BuffType`，悬停只显示对应 buff 说明；说明面板按文字高度自适应；临时冒烟测试补逐行悬停与面板不溢出检查）。
+
+**第 7 步：意图图标数值分级与负面 buff 数据结构（下一项）**
+- 攻击低（1~9）/中（10~19）/高（20+）、防御低（1~9）/高（10+）、强化正面/负面、未知，图标有细微差别不显示数字；先用占位，Sprite 字段接好以后再拖图。
+- 补齐“怪物对玩家施放负面削弱”的 buff 意图数据结构（EnemyActionData 增加目标/负面类型字段），负面效果先用毒占位；只锁定玩家，不对召唤物施放。
+
+**第 8 步：字体统一**
+- 所有文字统一使用 Assets/Art/SIMHEI.TTF，包括场景残留 Arial/LegacyRuntime、RewardButtonTemplate 和运行时生成文字。
+- 验证显示正常（注意之前出现过字体显示异常，先确认是字体设置还是位置问题）。
+
+**第 9 步：事件与休息区节点真实内容**
+- 事件节点：随机事件系统（选项、效果：扣血/加卡/得钱/加警戒等）。
+- 休息区节点：现实场景的电脑桌面界面，可以买装备和回血。
+- 事件/休息处理完后再推进地图。
+
+**第 10 步：商店界面与硬件系统**
+- 线上黑市商店界面；信用点消费和装备购买。
+- 硬件补效果、属性、加成并接入战斗；确定信用点在战斗/事件/商店之间的来源与用途。
+
+**第 11 步：警戒值 Threat 系统**
+- 0~100 全局警戒值；地图行为加减（不跟打牌挂钩）；高警戒的风险与收益；具体数值设计（数值未定前只留数据，不擅自填死）。
+
+**第 12 步：卡池与卡牌内容**
+- 补齐各词条卡牌、稀有度、双词条组合；奖励池 allCards 扩充。
+- 开局 Ban 词条功能。
+- 金卡“护盾结转”加入（只改 shieldKeepRatio 实现）。
+- 卡牌旧 damage/defense 字段清理（4 张卡迁移到 effects 后删兼容代码）。
+
+**第 13 步：怪物与战斗内容**
+- 怪物种类、意图循环、数值填充；精英、区域 Boss、最终 Boss 差异化配置。
+- EnemyIntent.Unknown 按 specialId 分派。
+- 强化 Buff 的具体数值/回合数确定。
+
+**第 14 步：美术与背景资源接入**
+- 8 张背景图：地图、主菜单、战斗小怪、战斗精英怪、战斗一区/二区 Boss、战斗最终 Boss、休息（电脑桌面）、商店（线上黑市）。
+- 节点图标、意图图标、怪物头像、卡牌外观、召唤物图标等。
+
+**第 15 步：细节修复与完整验收**
+- 删除临时冒烟测试脚本（最终必须删）：`Assets/Scripts/TemporarySmokeTestRunner.cs` 和 `Assets/Editor/TemporarySmokeTestLauncher.cs`（文件头和菜单名已标注“临时测试 · 最终删除”）。
+- MapScene 的 GameManager.startingDeck 为空警告排查（确认是否在 MapScene 的 GameManager 里也配上开局卡组方便调试）。
+- 事件/休息节点推进后与区域 Boss、最终 Boss、通关流程完整串联。
+- 完整通关一局验收（主菜单→三个区域→击败最终 Boss→通关界面）。
+- 失败、返回主菜单、重新开始一局的数据清理验证。
+- README 和规则文档按最终实现同步更新。
+- 关掉程序后重新打开仍可继续的写盘存档系统（本次已确认拆成后续待办，不计入第 2 步的“暂时退出内存保留”）。
+
+**后续待办：写盘存档系统（用户已确认后续再做）**
+- 将 GameManager 状态序列化写入 persistentDataPath：信用点、卡组/硬件引用、地图进度、节点记录、奖励快照等。
+- 卡牌/硬件 ScriptableObject 资产索引方案（放 Resources 或建注册表），以便打包后能找到资源。
+- 事件/商店真实内容、玩家血量等需要跨重启一致的持久化需求，在第 9、10 步成形后一并接入。

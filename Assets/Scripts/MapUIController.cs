@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -19,6 +20,9 @@ public class MapUIController : MonoBehaviour
 {
     // 要切换到的战斗场景名字，必须和 Build Settings 里的场景名一致，否则 LoadScene 会失败。
     private const string BattleSceneName = "BattleScene";
+
+    // 要切换到的休息区场景名字，必须和 Build Settings 里的场景名一致。
+    private const string RestSceneName = "RestScene";
 
     // 双线路按钮的宽度。Content 去掉左右留白后大约宽 560，两个 260 的按钮加 16 间距正好 536，能并排放下。
     private const float LaneButtonWidth = 260f;
@@ -73,6 +77,12 @@ public class MapUIController : MonoBehaviour
     // 本脚本生成的每一层的行物体。刷新界面时先统一销毁这些行，再按最新进度重新生成，避免旧按钮残留。
     private readonly List<GameObject> spawnedRows = new List<GameObject>();
 
+    // 事件弹窗控制器。第一次需要时创建在 MapCanvas 下，之后复用同一个，显示时只换文字。
+    private EventPanelController eventPanel;
+
+    // 当前正打开的事件节点。事件弹窗确认完成后用它推进地图进度；没有打开事件时为 null。
+    private MapNode pendingEventNode;
+
     /// <summary>
     /// 游戏开始时 Unity 自动调用一次。先确保本局地图已经生成并保存在 GameManager 里，然后只显示当前区域的节点。
     /// 调用时机：MapScene 加载后，由 Unity 自动调用一次（这时所有脚本的 Awake 都已经执行完，GameManager.Instance 已经可用）。
@@ -106,6 +116,17 @@ public class MapUIController : MonoBehaviour
         ConfigureMapScrollRect();
 
         RebuildMapButtons();
+
+        // 记下“现在停在地图界面”。如果玩家是从事件中途暂时退出后点继续游戏回来的，
+        // resumePoint 会是 Event，这时保留它，并把之前那个事件弹窗重新打开，内容保持不变。
+        if (GameManager.Instance.resumePoint == ResumePoint.Event && GameManager.Instance.currentNode != null)
+        {
+            OpenEventPanel(GameManager.Instance.currentNode);
+        }
+        else
+        {
+            GameManager.Instance.resumePoint = ResumePoint.Map;
+        }
     }
 
     /// <summary>
@@ -356,6 +377,9 @@ public class MapUIController : MonoBehaviour
 
         Debug.Log("准备进入节点：Sector " + node.sector + ", Floor " + node.floorInSector + ", 类型：" + node.type.ToString());
 
+        // 不管是哪种节点，进入时都把它记成“当前所在节点”，供共享功能行显示当前位置、继续游戏时定位。
+        GameManager.Instance.currentNode = node;
+
         bool isBattleNode = node.type == NodeType.Battle || node.type == NodeType.Elite || node.type == NodeType.Boss;
         if (isBattleNode)
         {
@@ -366,14 +390,127 @@ public class MapUIController : MonoBehaviour
             // 记下这一场是不是第三区域的大 Boss。战斗胜利时，只有这一项为 true 才会显示通关界面。
             GameManager.Instance.currentBattleIsFinalBoss = node.type == NodeType.Boss && node.sector == MapGenerator.TotalSectorCount;
 
+            // 战斗中暂时退出的话，继续游戏要重新进入这个战斗节点。
+            GameManager.Instance.resumePoint = ResumePoint.Battle;
+
             SceneManager.LoadScene(BattleSceneName);
             return;
         }
 
-        // 事件和休息区的界面与逻辑还没做。为了地图能继续往下走，先当场算作完成这一层，并刷新按钮的可用状态。
-        Debug.Log("事件/休息系统尚未实装，已直接完成该节点并推进到下一层。");
+        if (node.type == NodeType.Event)
+        {
+            // 事件节点：先在当前地图场景里弹出事件面板，处理完由弹窗的按钮回调推进节点，不再点一下就直接完成。
+            GameManager.Instance.pendingMapNode = node;
+            GameManager.Instance.resumePoint = ResumePoint.Event;
+            OpenEventPanel(node);
+            return;
+        }
+
+        if (node.type == NodeType.Rest)
+        {
+            // 休息区：切到独立的 RestScene。处理完点返回时由 RestSceneController 推进节点。
+            // 记住这是个休息节点，先不要完成，等休息场景里点返回再推进。
+            GameManager.Instance.pendingMapNode = node;
+            GameManager.Instance.resumePoint = ResumePoint.Rest;
+            SceneManager.LoadScene(RestSceneName);
+            return;
+        }
+
+        // 兜底：以后如果加了未知的节点类型，仍然按原来的方式直接完成，避免卡住地图。
+        Debug.LogWarning("未知的节点类型，已直接完成该节点并推进到下一层：" + node.type);
         GameManager.Instance.CompleteNode(node);
         RebuildMapButtons();
+    }
+
+    /// <summary>
+    /// 打开事件占位弹窗。第一次调用时在 MapCanvas 下创建一个事件面板，之后复用。
+    /// 调用时机：玩家点击未知事件节点时；以及从事件中途暂时退出后点继续游戏回到地图时。
+    /// 参数 node：要显示的事件节点。它会被记进 pendingEventNode，弹窗点完成后用它推进进度。
+    /// 副作用：创建或显示事件弹窗，保证共享功能行在弹窗上面仍然可以点。
+    /// 为什么弹窗要放在 TopBar 下面：事件进行中玩家仍可以点顶栏的“设置”暂时退出，顶栏不能被弹窗挡住。
+    /// </summary>
+    void OpenEventPanel(MapNode node)
+    {
+        if (node == null)
+        {
+            return;
+        }
+
+        if (eventPanel == null)
+        {
+            // 找画布：MapCanvas 是本脚本所在物体的父级里的 Canvas，直接按组件找最稳。
+            Canvas canvas = FindObjectOfType<Canvas>();
+            if (canvas == null)
+            {
+                Debug.LogError("MapScene 里没有 Canvas，无法创建事件弹窗。");
+                return;
+            }
+
+            // 字体优先用顶栏文字上的中文字体，保证和其他界面一致。
+            Font font = GetSceneChineseFont();
+            eventPanel = EventPanelController.Create(canvas.transform, font);
+        }
+
+        pendingEventNode = node;
+        eventPanel.Show(node, OnEventPanelFinished);
+
+        // 弹窗刚创建时是最后一个子物体，会盖住顶栏；把它挪到顶栏前面，顶栏保持在最上层。
+        TopBarController topBar = FindObjectOfType<TopBarController>();
+        if (topBar != null)
+        {
+            topBar.transform.SetAsLastSibling();
+        }
+    }
+
+    /// <summary>
+    /// 事件弹窗点“完成”后回调。把当前事件节点标记完成、推进地图进度、关掉弹窗并刷新地图按钮。
+    /// 调用时机：玩家在事件占位弹窗里点确认按钮时，由 EventPanelController 调用。
+    /// 没有参数，也没有返回值。副作用：地图进度推进一层，currentNode/pendingMapNode 清空，resumePoint 回到 Map。
+    /// </summary>
+    void OnEventPanelFinished()
+    {
+        if (pendingEventNode == null || GameManager.Instance == null)
+        {
+            return;
+        }
+
+        MapNode finishedNode = pendingEventNode;
+        pendingEventNode = null;
+
+        // 先清掉待完成节点和当前节点，避免重复结算；再推进地图进度。
+        GameManager.Instance.pendingMapNode = null;
+        GameManager.Instance.currentNode = null;
+        GameManager.Instance.resumePoint = ResumePoint.Map;
+        GameManager.Instance.CompleteNode(finishedNode);
+
+        if (eventPanel != null)
+        {
+            eventPanel.Hide();
+        }
+
+        RebuildMapButtons();
+    }
+
+    /// <summary>
+    /// 从场景里已有的文字组件上找中文字体。优先用顶栏的文字，找不到再随便找一个。
+    /// 调用时机：OpenEventPanel 第一次创建事件弹窗、需要给它设置字体时调用。
+    /// 返回值：找到的字体；实在找不到时返回 Unity 自带字体（中文可能显示不出来）。
+    /// </summary>
+    Font GetSceneChineseFont()
+    {
+        TopBarController topBar = FindObjectOfType<TopBarController>();
+        if (topBar != null && topBar.locationText != null && topBar.locationText.font != null)
+        {
+            return topBar.locationText.font;
+        }
+
+        Text anyText = FindObjectOfType<Text>();
+        if (anyText != null && anyText.font != null)
+        {
+            return anyText.font;
+        }
+
+        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
     }
 
     /// <summary>

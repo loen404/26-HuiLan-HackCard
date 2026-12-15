@@ -43,12 +43,22 @@ public enum EnemyIntent
 }
 
 /// <summary>
+/// 怪物强化类行动要施加给谁。
+/// Self 表示给怪物自己上正面强化；Player 表示给玩家上负面削弱（规则：负面效果只锁定玩家，不会对召唤物施放）。
+/// </summary>
+public enum EnemyActionTarget
+{
+    Self,   // 给怪物自己
+    Player  // 给玩家
+}
+
+/// <summary>
 /// buff 的种类。
 /// </summary>
 public enum BuffType
 {
-    Poison,   // 毒：层数决定每次触发的伤害，每次触发后层数减 1
-    Strength  // 强化：层数是攻击加成，持续若干回合
+    Poison,   // 毒（界面显示为“蠕虫”）：层数决定每次触发的伤害，每次触发后层数减 1
+    Strength  // 强化：每层让自己打出的攻击伤害 +1，持续若干回合；不影响蠕虫伤害和召唤物伤害
 }
 
 /// <summary>
@@ -61,7 +71,7 @@ public class CardEffect
     [Tooltip("效果种类。")]
     public CardEffectType effectType = CardEffectType.Damage;
 
-    [Tooltip("效果数值。伤害填伤害量，护盾填护盾量，毒填层数，抽牌填张数，召唤填召唤物攻击力。")]
+    [Tooltip("效果数值。伤害填伤害量，护盾填护盾量，蠕虫填层数，抽牌填张数，召唤填召唤物攻击力。")]
     public int amount = 0;
 
     [Tooltip("仅召唤用：召唤物的生命。被怪物攻击时先扣这里。")]
@@ -97,6 +107,7 @@ public class SummonUnit
     public int health;         // 当前生命，被怪物攻击时先扣这里
     public int actionsLeft;    // 还能行动（攻击）几次
     public int summonOrder;    // 召唤的先后顺序，用来决定谁先行动、谁先被攻击
+    public Sprite iconSprite;  // 召唤物图标（预留给美术资源用）。现在所有召唤物共用 BattleUITest 上的一个图标字段；这里留空时界面显示占位方块
 }
 
 /// <summary>
@@ -113,6 +124,15 @@ public class EnemyActionData
 
     [Tooltip("攻击次数。每一次都单独选目标：有召唤物就先打最早的，溢出的伤害不转移。")]
     public int hitCount = 1;
+
+    [Tooltip("仅 Buff 意图用：要施加的 buff 种类。给自己默认用强化（Strength），给玩家负面默认用毒/蠕虫（Poison）。")]
+    public BuffType buffType = BuffType.Strength;
+
+    [Tooltip("仅 Buff 意图用：强化类效果施加给谁。Self 给自己上正面强化，Player 给玩家上负面削弱（只锁定玩家，不对召唤物施放）。")]
+    public EnemyActionTarget buffTarget = EnemyActionTarget.Self;
+
+    [Tooltip("仅 Buff 意图用：buff 持续的回合数。填 -1 表示不会按回合数消失（例如蠕虫）。")]
+    public int durationTurns = -1;
 
     [Tooltip("仅未知行动用：特殊效果的名字，例如 reflect。代码里按这个名字决定具体做什么。")]
     public string specialId = "";

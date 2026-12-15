@@ -126,29 +126,47 @@ public class EnemyStatus : MonoBehaviour
     }
 
     /// <summary>
-    /// 给怪物施加一个 buff。同种 buff 合并层数，不新建。
-    /// 调用时机：玩家的毒卡打中怪物时由 BattleManager 调用；怪物自己的强化意图也会调用。
+    /// 给怪物施加一个没有持续时间的 buff（例如蠕虫）。同种 buff 合并层数，不新建。
+    /// 调用时机：玩家的毒卡打中怪物时由 BattleManager 调用。
     /// 参数 type：buff 种类。参数 stacks：要加的层数，小于等于 0 时什么都不做。
-    /// 为什么同种合并：和玩家一样，毒的层数要叠加，不能拆成多条各跳一次。
+    /// 为什么同种合并：蠕虫没有持续时间，只看总层数，叠加成一摞才不会拆成多条各跳一次。
     /// </summary>
     public void AddBuff(BuffType type, int stacks)
+    {
+        AddBuff(type, stacks, -1);
+    }
+
+    /// <summary>
+    /// 给怪物施加一个 buff。有持续时间的 buff（turns >= 0，例如强化）每次施加都会新建一条独立记录，
+    /// 各条记录的剩余回合数分开计算、互不刷新；没有持续时间的 buff（turns = -1，例如蠕虫）仍然合并层数。
+    /// 调用时机：怪物执行 Buff 意图时调用（例如给自己加强化并指定持续 3 回合）。
+    /// 参数 type：buff 种类。参数 stacks：要加的层数，小于等于 0 时什么都不做。参数 turns：持续回合数，-1 表示不按回合消失。
+    /// 为什么有持续时间的 buff 要分开记：设计者要求每次施加的持续时间各自独立计算，
+    /// 比如上回合施加的 2 层强化剩 2 回合、这回合施加的 1 层强化剩 3 回合，旧的那份不会被新的刷新延长。
+    /// </summary>
+    public void AddBuff(BuffType type, int stacks, int turns)
     {
         if (stacks <= 0)
         {
             return;
         }
 
-        BuffEntry existing = FindBuff(type);
-        if (existing != null)
+        // 只有没有持续时间的 buff 才合并（例如蠕虫）。有持续时间的 buff 要走下面的新建分支，保证持续时间各自独立。
+        if (turns < 0)
         {
-            existing.stacks += stacks;
-            return;
+            BuffEntry existing = FindBuff(type);
+            if (existing != null)
+            {
+                existing.stacks += stacks;
+                return;
+            }
         }
 
         buffs.Add(new BuffEntry
         {
             type = type,
             stacks = stacks,
+            remainingTurns = turns,
             appliedOrder = nextBuffOrder
         });
         nextBuffOrder++;

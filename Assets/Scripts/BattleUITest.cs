@@ -41,7 +41,7 @@ public class BattleUITest : MonoBehaviour
     [Tooltip("玩家当前带宽和带宽上限。")]
     public Text playerBandwidthText;
 
-    [Tooltip("玩家身上的 buff。没有拖入时，界面会在带宽文字下面自动生成一行。")]
+    [Tooltip("玩家身上的 buff 文字占位。现在玩家 buff 会按种类拆成多行、每一行单独悬停显示说明，这个文字只用来提供初始位置，创建完多行区域后会隐藏。")]
     public Text buffText;
 
     [Tooltip("旧的怪物文字。现在怪物区域改为每个怪物单独一块，这个字段只用于兼容旧场景引用，可以留空。")]
@@ -50,10 +50,20 @@ public class BattleUITest : MonoBehaviour
     [Tooltip("右上角：召唤物列表。没有拖入时，界面会自动在右上角生成。")]
     public Text summonText;
 
+    [Header("召唤物图标（可选，美术资源以后拖进来）")]
+
+    [Tooltip("所有召唤物共用的图标图片。拖入后召唤物右上角小图标显示这张图；不拖则显示一个占位小方块加“召”字。")]
+    public Sprite summonIconSprite;
+
     [Header("结束回合按钮")]
 
     [Tooltip("结束回合按钮。界面会把它移到底部右边、弃牌堆的上方，所以它在场景里放哪里都可以。只有出牌阶段可以点。")]
     public Button endTurnButton;
+
+    [Header("共享功能行")]
+
+    [Tooltip("屏幕顶端的共享功能行（TopBar）。失败弹窗和通关弹窗显示时要把它整条隐藏；没有拖入时会在 Awake 里自动找一个。")]
+    public TopBarController topBar;
 
     [Header("字体")]
 
@@ -120,7 +130,7 @@ public class BattleUITest : MonoBehaviour
     // 整个区域放在屏幕中部偏上，三个怪物横着排；最多三个怪物，所以按 3 个算宽度。
     const float EnemyAreaWidth = 1200f;
     const float EnemyAreaHeight = 420f;
-    const float EnemyAreaTopOffset = -110f; // 距离屏幕顶部的距离（锚点在顶部）
+    const float EnemyAreaTopOffset = -190f; // 距离屏幕顶部的距离（锚点在顶部）。留出最上面 80px 给共享功能行（TopBar），再留 110px 原来的间距，避免怪物意图图标被顶栏挡住。
     const float EnemySlotWidth = 320f;
     const float EnemySlotSpacing = 60f;
     const float EnemyAvatarSize = 140f;
@@ -158,6 +168,34 @@ public class BattleUITest : MonoBehaviour
 
     // 手牌区域的物体。手牌按钮都生成在它下面。
     RectTransform handRow;
+
+    // 底部一整排（抽牌堆、手牌区、弃牌堆、结束回合）的根物体。
+    // 为什么要把引用记下来：这些界面是运行时生成在 Canvas 最下面的，渲染层级会压住奖励面板，
+    // 战斗胜利进入奖励界面时要整排藏起来，避免和奖励界面堆叠、还能误点抽牌堆/弃牌堆。
+    RectTransform bottomRowRoot;
+
+    // 是否已经因为战斗胜利而把战斗操作界面藏起来了。
+    // 为什么需要这个标记：结算隐藏只需要做一次，避免每帧重复关闭弹窗、重复禁用按钮。
+    bool combatUiHiddenForReward;
+
+    // 右上角召唤物小图标区域的根物体。召唤物数量会变（最多 3 个），图标在 RefreshSummonIcons 里动态生成和回收。
+    RectTransform summonIconArea;
+
+    // 玩家 buff 多行列表的容器。位置和原来的 buffText 一样，里面每一行代表一种 buff，
+    // 这样鼠标停在某一行的文字上时，可以只显示那一种 buff 的悬停说明（而不是把全部 buff 的说明堆在一起）。
+    RectTransform playerBuffList;
+
+    // 玩家 buff 每一行文字的缓存（按行复用，不每帧销毁重建）。下标 0 是第一行。
+    readonly List<Text> playerBuffRows = new List<Text>();
+
+    // 玩家 buff 每一行的高度（像素）。22 号字一行大约 30 像素，行距够用又不会太高。
+    const float PlayerBuffRowHeight = 30f;
+
+    // 玩家 buff 列表里每一行文字的宽度。和原来 buffText 一样宽，避免长文字被莫名截断。
+    const float PlayerBuffRowWidth = 700f;
+
+    // 怪物 buff 每一行的高度（像素）。怪物 buff 文字是 20 号字，行高 26 刚好放下一行。
+    const float EnemyBuffRowHeight = 26f;
 
     // 抽牌堆和弃牌堆按钮上显示张数的文字。
     Text drawPileLabel;
@@ -201,10 +239,19 @@ public class BattleUITest : MonoBehaviour
             Debug.LogWarning("BattleUITest 没有拖入 SIMHEI 字体，界面中文可能显示成方块。");
         }
 
+        // 共享功能行如果没在 Inspector 里拖进来，就在场景里自动找一个。
+        // 为什么要有兜底：场景里放了 TopBar 预制体后，忘记拖引用也不会导致失败/通关时藏不掉功能行。
+        if (topBar == null)
+        {
+            topBar = FindObjectOfType<TopBarController>();
+        }
+
         // 顺序：先补齐数值文字，再统一换字体，然后搭底部一排（它会用到结束回合按钮），最后做弹窗。
         // 弹窗最后创建，层级在最上面，才能盖住其他界面。
         CreateMissingStatusTexts();
         ApplyChineseFontToTexts();
+        SetupPlayerBuffHover();
+        CreateSummonIconArea();
         BuildBottomRow();
         BindEndTurnButton();
         CreateEnemyArea();
@@ -226,6 +273,16 @@ public class BattleUITest : MonoBehaviour
         if (!isReady)
         {
             return;
+        }
+
+        // 战斗胜利后（普通战斗显示奖励面板、最终 Boss 显示通关弹窗）把战斗操作界面藏起来并禁用按钮。
+        // 为什么必须在这里处理：战斗界面是运行时生成在 Canvas 最后面的，层级比场景里的奖励面板更高，
+        // 如果不藏起来，奖励界面和战斗界面会同时显示，抽牌堆、弃牌堆、怪物头像这些按钮还能被点到。
+        // 从奖励界面暂时退出再继续游戏时也是同样的状态（BattleManager 把 currentState 设为 BattleWin），
+        // 所以这里统一处理，正常胜利和继续游戏恢复两条路都不会再堆叠或误点。
+        if (battleManager.currentState == BattleState.BattleWin && !combatUiHiddenForReward)
+        {
+            HideCombatUiForReward();
         }
 
         if (selectedTarget != null && (!battleManager.enemies.Contains(selectedTarget) || selectedTarget.IsDead))
@@ -251,6 +308,7 @@ public class BattleUITest : MonoBehaviour
         HandleCancelClick();
         RebuildHandIfChanged();
         RefreshStatusText();
+        RefreshSummonIcons();
         RefreshEnemyArea();
         RefreshHandButtons();
         RefreshPileLabels();
@@ -275,9 +333,39 @@ public class BattleUITest : MonoBehaviour
 
         if (summonText == null)
         {
+            // 右上角的召唤物文字同样要往下避开顶部的共享功能行（80px 高），所以 y 从 -140 改成 -220。
             summonText = CreateFloatingText("SummonText", new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-40f, -140f), new Vector2(460f, 220f), TextAnchor.UpperRight);
+                new Vector2(-40f, -220f), new Vector2(460f, 220f), TextAnchor.UpperRight);
         }
+    }
+
+    /// <summary>
+    /// 把玩家的 buff 显示改成“每种 buff 单独一行”的列表，并给每一行准备独立的悬停触发器。
+    /// 调用时机：Awake 里补齐数值文字、换完字体之后调用一次。
+    /// 没有参数，也没有返回值。副作用：以 buffText 原来的位置为准生成 playerBuffList 容器并隐藏旧的 buffText；
+    /// 具体每一行文字会在 RefreshPlayerBuffRows 里按当前 buff 动态生成/复用。
+    /// 为什么不再用一整段文字：设计者反馈说明文字太多会溢出，而且希望鼠标停在哪个 buff 上就只显示哪个 buff 的说明，
+    /// 所以必须一行一个 Text，每行才能各挂一个“只显示对应种类”的悬停触发器。
+    /// </summary>
+    void SetupPlayerBuffHover()
+    {
+        if (buffText == null)
+        {
+            return;
+        }
+
+        // 记下 buffText 原来的位置和锚点，新的多行容器放在同一个地方，视觉上不会跳。
+        RectTransform sourceRect = buffText.rectTransform;
+        playerBuffList = CreateEmptyRect("PlayerBuffList", transform, new Vector2(PlayerBuffRowWidth, PlayerBuffRowHeight * 4f));
+        playerBuffList.anchorMin = sourceRect.anchorMin;
+        playerBuffList.anchorMax = sourceRect.anchorMax;
+        playerBuffList.pivot = sourceRect.pivot;
+        playerBuffList.anchoredPosition = sourceRect.anchoredPosition;
+
+        // 旧的整段 buff 文字不再显示，否则会和新的多行列表叠在一起。
+        // 注意：这里只是隐藏，不销毁，保留对象避免场景里可能残留的引用突然变成空。
+        buffText.raycastTarget = false;
+        buffText.gameObject.SetActive(false);
     }
 
     /// <summary>
@@ -319,6 +407,8 @@ public class BattleUITest : MonoBehaviour
     void BuildBottomRow()
     {
         RectTransform bottomRow = CreateEmptyRect("BottomRow", transform, new Vector2(BottomRowWidth, BottomRowHeight));
+        // 记下这一整排的根物体，战斗胜利显示奖励界面时好把它整体藏起来。
+        bottomRowRoot = bottomRow;
         bottomRow.anchorMin = new Vector2(0.5f, 0f);
         bottomRow.anchorMax = new Vector2(0.5f, 0f);
         bottomRow.pivot = new Vector2(0.5f, 0f);
@@ -498,6 +588,8 @@ public class BattleUITest : MonoBehaviour
     void ShowDefeatPopup()
     {
         ClearTargetSelection();
+        BuffTooltipController.Hide();
+        SummonTooltipController.Hide();
 
         // 失败时如果牌堆弹窗还开着，先把它关掉，避免它盖在失败界面上。
         if (pilePopupRoot != null)
@@ -508,11 +600,96 @@ public class BattleUITest : MonoBehaviour
         // 禁用所有战斗按钮，防止玩家在失败后还能点牌、点怪物、结束回合或看牌堆。
         SetCombatButtonsInteractable(false);
 
+        // 规则要求失败弹窗显示时隐藏共享功能行，避免顶栏的“设置”“背包”挡住失败界面或还能被点到。
+        if (topBar != null)
+        {
+            topBar.SetVisible(false);
+        }
+
         // 放到 Canvas 最上层，确保盖住其他所有界面。
         defeatPopupRoot.transform.SetAsLastSibling();
         defeatPopupRoot.SetActive(true);
 
         Debug.Log("战斗失败，显示失败界面。");
+    }
+
+    /// <summary>
+    /// 战斗胜利后隐藏整套战斗操作界面并禁用所有战斗按钮。
+    /// 调用时机：Update 检测到 currentState == BattleState.BattleWin 且还没隐藏过时调用一次。
+    /// 没有参数，也没有返回值。
+    /// 副作用：清空选中目标、关闭牌堆弹窗、禁用所有战斗按钮，并把底部一排、怪物区域和左上角数值文字隐藏起来。
+    /// 为什么要把运行时生成的界面藏起来：BattleUITest 在 Awake 里动态生成的底部一排和怪物区域都排在 Canvas 最后，
+    /// 渲染时会盖在场景里原有的奖励面板上面，不隐藏就会出现两套界面堆叠、按钮还能点的问题。
+    /// 为什么数值文字也隐藏：它们同样属于战斗界面，奖励界面弹出后没必要继续留在后面。
+    /// 注意：这里只处理胜利，失败时仍然保留变灰的战斗按钮（由 ShowDefeatPopup 单独禁用），不改变失败界面的表现。
+    /// </summary>
+    void HideCombatUiForReward()
+    {
+        combatUiHiddenForReward = true;
+        ClearTargetSelection();
+        BuffTooltipController.Hide();
+        SummonTooltipController.Hide();
+
+        if (pilePopupRoot != null)
+        {
+            pilePopupRoot.SetActive(false);
+        }
+
+        SetCombatButtonsInteractable(false);
+
+        if (bottomRowRoot != null)
+        {
+            bottomRowRoot.gameObject.SetActive(false);
+        }
+
+        if (enemyArea != null)
+        {
+            enemyArea.gameObject.SetActive(false);
+        }
+
+        if (playerHealthText != null)
+        {
+            playerHealthText.gameObject.SetActive(false);
+        }
+
+        if (playerComputeText != null)
+        {
+            playerComputeText.gameObject.SetActive(false);
+        }
+
+        if (playerBandwidthText != null)
+        {
+            playerBandwidthText.gameObject.SetActive(false);
+        }
+
+        if (buffText != null)
+        {
+            // 旧的整段 buff 文字在 SetupPlayerBuffHover 里已经隐藏，重复设置不显示。
+            buffText.gameObject.SetActive(false);
+        }
+
+        if (playerBuffList != null)
+        {
+            // 玩家 buff 多行列表也属于战斗界面，奖励界面弹出后一起藏起来，避免盖住奖励按钮。
+            playerBuffList.gameObject.SetActive(false);
+        }
+
+        if (summonText != null)
+        {
+            summonText.gameObject.SetActive(false);
+        }
+
+        if (summonIconArea != null)
+        {
+            summonIconArea.gameObject.SetActive(false);
+        }
+
+        SummonTooltipController.Hide();
+
+        if (enemyHealthText != null)
+        {
+            enemyHealthText.gameObject.SetActive(false);
+        }
     }
 
     /// <summary>
@@ -616,6 +793,8 @@ public class BattleUITest : MonoBehaviour
     void ShowVictoryPopup()
     {
         ClearTargetSelection();
+        BuffTooltipController.Hide();
+        SummonTooltipController.Hide();
 
         if (pilePopupRoot != null)
         {
@@ -623,6 +802,12 @@ public class BattleUITest : MonoBehaviour
         }
 
         SetCombatButtonsInteractable(false);
+
+        // 规则要求通关弹窗显示时隐藏共享功能行，理由和失败弹窗一样：这一局已经结束，顶栏按钮不应再出现。
+        if (topBar != null)
+        {
+            topBar.SetVisible(false);
+        }
 
         victoryPopupRoot.transform.SetAsLastSibling();
         victoryPopupRoot.SetActive(true);
@@ -865,11 +1050,141 @@ public class BattleUITest : MonoBehaviour
             if (buttonImage != null)
             {
                 bool isPendingTarget = i == pendingTargetHandIndex;
-                buttonImage.color = isPendingTarget
-                    ? new Color(0.75f, 0.6f, 0.15f, 1f)
-                    : new Color(0.16f, 0.32f, 0.45f, 1f);
+                    buttonImage.color = isPendingTarget
+                        ? new Color(0.75f, 0.6f, 0.15f, 1f)
+                        : new Color(0.16f, 0.32f, 0.45f, 1f);
             }
         }
+    }
+
+    /// <summary>
+    /// 在右上角创建召唤物小图标的容器（平时是空的，有召唤物时 RefreshSummonIcons 才往里面放图标）。
+    /// 调用时机：Awake 里补齐数值文字之后调用一次。
+    /// 没有参数，也没有返回值。副作用：在 Canvas 下新增一个透明的空容器物体。
+    /// 为什么放在右上角：规则要求召唤物小图标显示在右上角，这里放在顶栏下方、召唤物文字上面，避免和顶栏重叠。
+    /// </summary>
+    void CreateSummonIconArea()
+    {
+        summonIconArea = CreateEmptyRect("SummonIconArea", transform, new Vector2(240f, 64f));
+        summonIconArea.anchorMin = new Vector2(1f, 1f);
+        summonIconArea.anchorMax = new Vector2(1f, 1f);
+        summonIconArea.pivot = new Vector2(1f, 1f);
+        summonIconArea.anchoredPosition = new Vector2(-40f, -150f);
+        AddRowLayout(summonIconArea.gameObject, 10f);
+    }
+
+    /// <summary>
+    /// 刷新右上角召唤物小图标：有几个召唤物就显示几个图标（最多 3 个），并把每个图标绑定到对应召唤物。
+    /// 调用时机：每帧 Update 里调用。
+    /// 没有参数，也没有返回值。副作用：按需新增/销毁图标物体，更新图标图片或占位颜色，并重新绑定 SummonIconTrigger。
+    /// 为什么每帧刷新：召唤物可能被击毁、行动次数用完或被新召唤物顶掉，图标要跟着列表增减，绑定对象也要更新。
+    /// 为什么所有图标共用一个图片字段：规则要求所有召唤物共用一个图标资源，美术资源以后拖入 summonIconSprite 即可。
+    /// </summary>
+    void RefreshSummonIcons()
+    {
+        if (summonIconArea == null || battleManager == null)
+        {
+            return;
+        }
+
+        int summonCount = battleManager.summons.Count;
+        int iconCount = summonIconArea.childCount;
+
+        // 召唤物变少时，从后往前销毁多余图标，下标不会乱。
+        for (int i = iconCount - 1; i >= summonCount; i--)
+        {
+            Destroy(summonIconArea.GetChild(i).gameObject);
+        }
+
+        // 召唤物变多时补充图标；已有图标只更新内容，不重建。
+        for (int i = 0; i < summonCount; i++)
+        {
+            SummonUnit unit = battleManager.summons[i];
+            RectTransform iconRect = i < summonIconArea.childCount
+                ? summonIconArea.GetChild(i) as RectTransform
+                : CreateSummonIcon(i);
+
+            RefreshSummonIcon(iconRect, unit);
+        }
+    }
+
+    /// <summary>
+    /// 创建一个召唤物小图标：一个可点击的 Image，没有美术图时显示占位色块加“召”字，并挂上悬停/点击触发器。
+    /// 调用时机：召唤物数量比现有图标多时，由 RefreshSummonIcons 调用。
+    /// 参数 index：这是第几个图标（从 0 开始），只用来给物体起名字。
+    /// 返回值：新图标的 RectTransform。
+    /// </summary>
+    RectTransform CreateSummonIcon(int index)
+    {
+        GameObject iconObject = new GameObject("SummonIcon" + (index + 1), typeof(RectTransform), typeof(Image));
+        iconObject.transform.SetParent(summonIconArea, false);
+
+        RectTransform rect = iconObject.GetComponent<RectTransform>();
+        rect.sizeDelta = new Vector2(56f, 56f);
+
+        Image image = iconObject.GetComponent<Image>();
+        // 占位底色：有美术图时会被图片盖满，没有图时显示青蓝色方块。
+        image.color = new Color(0.2f, 0.55f, 0.65f, 1f);
+        // 图标要接收鼠标悬停和点击，raycastTarget 必须保持为 true。
+        image.raycastTarget = true;
+
+        // 占位文字“召”：没有美术图时显示，有图时隐藏。
+        Text label = CreateText(iconObject.transform, "召", 22, TextAnchor.MiddleCenter);
+        StretchInside(label.rectTransform);
+        label.color = Color.white;
+
+        iconObject.AddComponent<SummonIconTrigger>();
+        return rect;
+    }
+
+    /// <summary>
+    /// 更新一个召唤物图标的内容：有美术图就显示图片并隐藏“召”字，没有就保留占位方块，同时把触发器绑定到当前召唤物。
+    /// 调用时机：RefreshSummonIcons 每帧对每个图标调用。
+    /// 参数 iconRect：图标物体。参数 unit：这个图标对应的召唤物。
+    /// 没有返回值。副作用：修改 Image 的图片/颜色、占位文字显隐，并调用 SummonIconTrigger.Bind。
+    /// </summary>
+    void RefreshSummonIcon(RectTransform iconRect, SummonUnit unit)
+    {
+        if (iconRect == null)
+        {
+            return;
+        }
+
+        Image image = iconRect.GetComponent<Image>();
+        if (image != null)
+        {
+            // 每个召唤物自己的 iconSprite 优先，它为空就退回全场景共用的 summonIconSprite。
+            Sprite sprite = unit != null && unit.iconSprite != null ? unit.iconSprite : summonIconSprite;
+            if (sprite != null)
+            {
+                image.sprite = sprite;
+                image.color = Color.white;
+                image.preserveAspect = true;
+            }
+            else
+            {
+                image.sprite = null;
+                image.color = new Color(0.2f, 0.55f, 0.65f, 1f);
+            }
+        }
+
+        Transform labelTransform = iconRect.Find("Text");
+        if (labelTransform != null)
+        {
+            Text label = labelTransform.GetComponent<Text>();
+            if (label != null)
+            {
+                // 有真实图标时把占位字藏起来，避免盖在图片上。
+                label.enabled = summonIconSprite == null && (unit == null || unit.iconSprite == null);
+            }
+        }
+
+        SummonIconTrigger trigger = iconRect.GetComponent<SummonIconTrigger>();
+        if (trigger == null)
+        {
+            trigger = iconRect.gameObject.AddComponent<SummonIconTrigger>();
+        }
+        trigger.Bind(unit);
     }
 
     /// <summary>
@@ -929,6 +1244,7 @@ public class BattleUITest : MonoBehaviour
 
         if (buffText != null)
         {
+            // 玩家 buff 现在由 RefreshPlayerBuffRows 按种类分行写入，旧的整段文字只保留作位置参考。
             buffText.text = "buff：" + BuildBuffText(player.buffs);
         }
 
@@ -944,6 +1260,9 @@ public class BattleUITest : MonoBehaviour
         {
             summonText.text = BuildSummonLines();
         }
+
+        // 玩家 buff 改为按种类分行的列表，每行单独显示并在鼠标悬停时只解释这一种 buff。
+        RefreshPlayerBuffRows();
     }
 
     /// <summary>
@@ -1013,24 +1332,173 @@ public class BattleUITest : MonoBehaviour
     /// </summary>
     string BuildBuffText(List<BuffEntry> buffs)
     {
-        if (buffs == null || buffs.Count == 0)
+        List<string> lines = BuildBuffLines(buffs, null);
+        if (lines.Count == 0)
         {
             return "无";
         }
 
-        List<string> parts = new List<string>();
-        foreach (BuffEntry buff in buffs)
-        {
-            string part = GetBuffName(buff.type) + " " + buff.stacks;
-            if (buff.remainingTurns >= 0)
-            {
-                part += "（剩 " + buff.remainingTurns + " 回合）";
-            }
+        return string.Join("\n", lines);
+    }
 
-            parts.Add(part);
+    /// <summary>
+    /// 把一组 buff 按种类整理成“每种 buff 一行”的文字列表，同时把每一行对应的 buff 种类按顺序写进 rowTypes（如果传了的话）。
+    /// 调用时机：BuildBuffText（旧的整体文字）和 RefreshPlayerBuffRows（玩家分行显示）都会调用它。
+    /// 参数 buffs：要显示的 buff 列表。参数 rowTypes：可选输出列表；不为空时会先清空，再按行顺序填入对应的 BuffType。
+    /// 返回值：每行文字组成的列表；没有有效 buff 时返回空列表。
+    /// 为什么要把“拼文字”和“填类型”放一起：界面每一行都要绑定它对应的 buff 种类，
+    /// 悬停时才能只显示这一行的说明，类型顺序必须和文字行顺序完全一致，所以一次循环同时产出两者最不容易错位。
+    /// 同种 buff 的多条独立记录会合并层数，剩余回合用“/”连接，避免同一行文字被多批持续回合撑得过长。
+    /// </summary>
+    List<string> BuildBuffLines(List<BuffEntry> buffs, List<BuffType> rowTypes)
+    {
+        if (rowTypes != null)
+        {
+            rowTypes.Clear();
         }
 
-        return string.Join("，", parts);
+        List<string> lines = new List<string>();
+        if (buffs == null || buffs.Count == 0)
+        {
+            return lines;
+        }
+
+        // 同种 buff 可能有几条独立记录（有持续时间的 buff 每次施加都单独记一条，各自倒计时），
+        // 这里按种类合并显示总层数；剩余回合用“/”把各条的剩余回合连起来。
+        List<BuffType> typeOrder = new List<BuffType>();
+        Dictionary<BuffType, List<BuffEntry>> grouped = new Dictionary<BuffType, List<BuffEntry>>();
+        foreach (BuffEntry buff in buffs)
+        {
+            if (buff == null || buff.stacks <= 0)
+            {
+                continue;
+            }
+
+            if (!grouped.ContainsKey(buff.type))
+            {
+                grouped[buff.type] = new List<BuffEntry>();
+                typeOrder.Add(buff.type);
+            }
+            grouped[buff.type].Add(buff);
+        }
+
+        foreach (BuffType buffType in typeOrder)
+        {
+            List<BuffEntry> entries = grouped[buffType];
+            int totalStacks = 0;
+            List<string> turnParts = new List<string>();
+            foreach (BuffEntry entry in entries)
+            {
+                totalStacks += entry.stacks;
+                if (entry.remainingTurns >= 0)
+                {
+                    turnParts.Add("剩 " + entry.remainingTurns + " 回合");
+                }
+            }
+
+            string line = GetBuffName(buffType) + " " + totalStacks;
+            if (turnParts.Count > 0)
+            {
+                line += "（" + string.Join(" / ", turnParts) + "）";
+            }
+
+            lines.Add(line);
+            if (rowTypes != null)
+            {
+                rowTypes.Add(buffType);
+            }
+        }
+
+        return lines;
+    }
+
+    /// <summary>
+    /// 刷新玩家 buff 的多行显示：每种 buff 占一行，每一行都单独绑定悬停触发器。
+    /// 调用时机：RefreshStatusText 每帧调用一次。
+    /// 没有参数，也没有返回值。副作用：按玩家当前 buff 更新 playerBuffList 下的各行文字、
+    /// 开关它们的鼠标射线检测，并把每一行的悬停触发器绑定到玩家和对应的 BuffType。
+    /// 为什么一行一个触发器：设计者要求鼠标停在哪个 buff 上就只显示哪个 buff 的说明；
+    /// 如果整块文字只挂一个触发器，就只能显示全部 buff 的说明，又会变回文字太多溢出的问题。
+    /// 为什么没有 buff 时第 0 行显示“buff：无”并关掉射线检测：保持界面上有“玩家目前没有 buff”的提示，
+    /// 但这一行不是具体 buff，不需要（也不应该）悬停弹出说明。
+    /// </summary>
+    void RefreshPlayerBuffRows()
+    {
+        if (player == null || playerBuffList == null)
+        {
+            return;
+        }
+
+        List<BuffType> rowTypes = new List<BuffType>();
+        List<string> lines = BuildBuffLines(player.buffs, rowTypes);
+
+        // 没有 buff 时用一行“buff：无”表示状态，类型列表保持为空。
+        bool hasBuffs = lines.Count > 0;
+        if (!hasBuffs)
+        {
+            lines.Add("无");
+        }
+
+        // 行数不够就补新行，每行创建时顺便挂好 BuffHoverTrigger，后面只改绑定和文字。
+        while (playerBuffRows.Count < lines.Count)
+        {
+            int newIndex = playerBuffRows.Count;
+            Text rowText = CreateFloatingText("PlayerBuffRow" + newIndex, new Vector2(0f, 1f), new Vector2(0f, 1f),
+                Vector2.zero, new Vector2(PlayerBuffRowWidth, PlayerBuffRowHeight), TextAnchor.UpperLeft);
+            rowText.transform.SetParent(playerBuffList, false);
+            RectTransform rowRect = rowText.rectTransform;
+            rowRect.anchorMin = new Vector2(0f, 1f);
+            rowRect.anchorMax = new Vector2(0f, 1f);
+            rowRect.pivot = new Vector2(0f, 1f);
+            rowRect.anchoredPosition = Vector2.zero;
+            rowRect.sizeDelta = new Vector2(PlayerBuffRowWidth, PlayerBuffRowHeight);
+            rowText.fontSize = 22;
+            rowText.alignment = TextAnchor.UpperLeft;
+            rowText.horizontalOverflow = HorizontalWrapMode.Overflow;
+            rowText.verticalOverflow = VerticalWrapMode.Overflow;
+            rowText.raycastTarget = false;
+            rowText.gameObject.AddComponent<BuffHoverTrigger>();
+            playerBuffRows.Add(rowText);
+        }
+
+        for (int i = 0; i < playerBuffRows.Count; i++)
+        {
+            Text rowText = playerBuffRows[i];
+            if (rowText == null)
+            {
+                continue;
+            }
+
+            if (i >= lines.Count)
+            {
+                // 多出来的行先隐藏，等以后 buff 变多时再复用，避免每帧销毁重建。
+                rowText.raycastTarget = false;
+                rowText.gameObject.SetActive(false);
+                continue;
+            }
+
+            rowText.gameObject.SetActive(true);
+            rowText.rectTransform.anchoredPosition = new Vector2(0f, -i * PlayerBuffRowHeight);
+            // 第一行前面加上“buff：”前缀，和旧界面保持一致；后续行直接写这一种 buff。
+            rowText.text = (i == 0 ? "buff：" : "") + lines[i];
+            rowText.raycastTarget = hasBuffs;
+
+            BuffHoverTrigger trigger = rowText.GetComponent<BuffHoverTrigger>();
+            if (trigger == null)
+            {
+                trigger = rowText.gameObject.AddComponent<BuffHoverTrigger>();
+            }
+
+            if (hasBuffs && i < rowTypes.Count)
+            {
+                trigger.BindPlayer(player, rowTypes[i]);
+            }
+            else
+            {
+                // 没有 buff 的占位行不绑定具体种类，同时射线检测已关闭，不会误触发悬停。
+                trigger.BindPlayer(player, null);
+            }
+        }
     }
 
     /// <summary>
@@ -1077,7 +1545,8 @@ public class BattleUITest : MonoBehaviour
         switch (type)
         {
             case BuffType.Poison:
-                return "毒";
+                // 设计者要求把“毒”这个 buff 的显示名字改成“蠕虫”，更贴合赛博网络世界观。
+                return "蠕虫";
             case BuffType.Strength:
                 return "强化";
             default:
@@ -1108,7 +1577,8 @@ public class BattleUITest : MonoBehaviour
     /// </summary>
     void RefreshEnemyArea()
     {
-        if (enemyArea == null)
+        // 战斗胜利后整个怪物区域已经藏起来，不用再每帧重建怪物小面板。
+        if (enemyArea == null || combatUiHiddenForReward)
         {
             return;
         }
@@ -1195,19 +1665,120 @@ public class BattleUITest : MonoBehaviour
         healthRect.sizeDelta = new Vector2(EnemySlotWidth, EnemyInfoHeight);
         healthText.fontSize = EnemyTextFontSize;
 
-        // buff 文字：在血量护盾的下一行。
-        Text buffLine = CreateFloatingText("EnemyBuffs", Vector2.zero, new Vector2(0.5f, 0f),
-            Vector2.zero, new Vector2(EnemySlotWidth, EnemyInfoHeight), TextAnchor.MiddleCenter);
-        buffLine.transform.SetParent(slot, false);
-        RectTransform buffRect = buffLine.rectTransform;
-        buffRect.anchorMin = new Vector2(0.5f, 0f);
-        buffRect.anchorMax = new Vector2(0.5f, 0f);
-        buffRect.pivot = new Vector2(0.5f, 0f);
-        buffRect.anchoredPosition = new Vector2(0f, 22f);
-        buffRect.sizeDelta = new Vector2(EnemySlotWidth, EnemyInfoHeight);
-        buffLine.fontSize = 20;
+        // 怪物 buff 列表容器：位置和原来的整块 buff 文字一致，顶部放在 y=42，从 42 往下排列多行。
+        // 血量文字是两行 22 号字，实际占用的区域大约在 y=47~103，所以这里把顶部放在 y=42 留一点空隙。
+        // 为什么不直接放一整段文字：设计者反馈说明文字太多会溢出，而且希望鼠标停在哪个 buff 上只显示哪个的说明，
+        // 所以改成容器 + 每种 buff 单独一行，每行各自挂悬停触发器并绑定各自的 BuffType。
+        RectTransform buffContainer = CreateEmptyRect("EnemyBuffs", slot, new Vector2(EnemySlotWidth, 80f));
+        buffContainer.anchorMin = new Vector2(0.5f, 0f);
+        buffContainer.anchorMax = new Vector2(0.5f, 0f);
+        buffContainer.pivot = new Vector2(0.5f, 1f);
+        buffContainer.anchoredPosition = new Vector2(0f, 42f);
 
         return slot;
+    }
+
+    /// <summary>
+    /// 刷新一个怪物的 buff 多行列表：每种 buff 占一行，每一行单独挂悬停触发器并绑定到怪物和对应的 buff 种类。
+    /// 调用时机：RefreshEnemySlot 每帧调用。
+    /// 参数 container：怪物小面板里的 EnemyBuffs 容器。参数 enemy：这个槽位当前显示的怪物。
+    /// 没有返回值。副作用：按需补充/复用/隐藏行文字，更新每行文字、行高、射线检测和悬停绑定。
+    /// 为什么一行一个触发器：这样鼠标停在“蠕虫”那一行只解释蠕虫，停在“强化”那一行只解释强化，
+    /// 不会像之前那样一个悬停框里塞进整块所有 buff 的说明，把黑框撑爆。
+    /// </summary>
+    void RefreshEnemyBuffRows(Transform container, EnemyStatus enemy)
+    {
+        if (container == null)
+        {
+            return;
+        }
+
+        List<BuffType> rowTypes = new List<BuffType>();
+        List<string> lines = enemy != null ? BuildBuffLines(enemy.buffs, rowTypes) : new List<string>();
+        bool hasBuffs = lines.Count > 0;
+
+        // 没有 buff 时把所有行都藏起来，避免残留文字或不可见区域拦截点击。
+        if (!hasBuffs)
+        {
+            for (int i = 0; i < container.childCount; i++)
+            {
+                Transform child = container.GetChild(i);
+                Text childText = child.GetComponent<Text>();
+                if (childText != null)
+                {
+                    childText.raycastTarget = false;
+                }
+                if (child.gameObject.activeSelf)
+                {
+                    child.gameObject.SetActive(false);
+                }
+            }
+            return;
+        }
+
+        // 行数不够就补新行；每行创建时顺便挂上 BuffHoverTrigger，之后只更新文字和绑定，不每帧重建。
+        while (container.childCount < lines.Count)
+        {
+            int newIndex = container.childCount;
+            Text rowText = CreateFloatingText("EnemyBuffRow" + newIndex, Vector2.zero, new Vector2(0.5f, 1f),
+                Vector2.zero, new Vector2(EnemySlotWidth, EnemyBuffRowHeight), TextAnchor.UpperCenter);
+            rowText.transform.SetParent(container, false);
+            RectTransform rowRect = rowText.rectTransform;
+            rowRect.anchorMin = new Vector2(0.5f, 1f);
+            rowRect.anchorMax = new Vector2(0.5f, 1f);
+            rowRect.pivot = new Vector2(0.5f, 1f);
+            rowRect.sizeDelta = new Vector2(EnemySlotWidth, EnemyBuffRowHeight);
+            rowText.fontSize = 20;
+            rowText.horizontalOverflow = HorizontalWrapMode.Wrap;
+            rowText.verticalOverflow = VerticalWrapMode.Overflow;
+            rowText.alignment = TextAnchor.UpperCenter;
+            rowText.raycastTarget = false;
+            rowText.gameObject.AddComponent<BuffHoverTrigger>();
+        }
+
+        // 从顶部往下逐行摆放；如果某行文字换行变高，就把这一行的高度撑开，后面的行自动往下让。
+        float currentY = 0f;
+        for (int i = 0; i < container.childCount; i++)
+        {
+            Transform child = container.GetChild(i);
+            Text rowText = child.GetComponent<Text>();
+            if (rowText == null)
+            {
+                continue;
+            }
+
+            if (i >= lines.Count)
+            {
+                rowText.raycastTarget = false;
+                if (child.gameObject.activeSelf)
+                {
+                    child.gameObject.SetActive(false);
+                }
+                continue;
+            }
+
+            if (!child.gameObject.activeSelf)
+            {
+                child.gameObject.SetActive(true);
+            }
+
+            rowText.text = lines[i];
+            // 先设置文字再取 preferredHeight，让 Unity 按当前宽度算出换行后的真实高度。
+            float rowHeight = Mathf.Max(EnemyBuffRowHeight, rowText.preferredHeight);
+            RectTransform rowRect = rowText.rectTransform;
+            rowRect.sizeDelta = new Vector2(EnemySlotWidth, rowHeight);
+            rowRect.anchoredPosition = new Vector2(0f, -currentY);
+            currentY += rowHeight;
+            rowText.raycastTarget = true;
+
+            BuffHoverTrigger hoverTrigger = child.GetComponent<BuffHoverTrigger>();
+            if (hoverTrigger == null)
+            {
+                hoverTrigger = child.gameObject.AddComponent<BuffHoverTrigger>();
+            }
+            // 绑定到当前槽位的怪物和这一行对应的 buff 种类，悬停时只显示这一种 buff 的说明。
+            hoverTrigger.BindEnemy(enemy, rowTypes[i]);
+        }
     }
 
     /// <summary>
@@ -1287,15 +1858,11 @@ public class BattleUITest : MonoBehaviour
             }
         }
 
-        // buff 文字。没有 buff 时显示一个短横线，让面板高度稳定。
+        // buff 列表：每种 buff 单独一行，每行各自绑定悬停说明，只解释这一种 buff。
         Transform buffs = slot.Find("EnemyBuffs");
         if (buffs != null)
         {
-            Text buffText = buffs.GetComponent<Text>();
-            if (buffText != null)
-            {
-                buffText.text = enemy.buffs.Count > 0 ? "buff：" + BuildBuffText(enemy.buffs) : "";
-            }
+            RefreshEnemyBuffRows(buffs, enemy);
         }
     }
 

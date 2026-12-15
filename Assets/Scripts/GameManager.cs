@@ -2,6 +2,20 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
+/// 玩家“暂时退出游戏”后，“继续游戏”应该回到哪个界面。
+/// 这个枚举保存在 GameManager 里，跨场景保留，主菜单点“继续游戏”时根据它决定加载哪个场景。
+/// </summary>
+public enum ResumePoint
+{
+    None,   // 还没有进行中的一局，或者这一局已经结束（失败、放弃、通关）
+    Map,    // 地图界面
+    Battle, // 战斗进行中（重新开始同一个战斗节点）
+    Event,  // 事件弹窗打开中（回到地图后重新弹出同一个事件面板）
+    Rest,   // 休息区场景中
+    Reward  // 战斗已经胜利、停在奖励界面（回到战斗场景直接打开奖励界面，不重新开打）
+}
+
+/// <summary>
 /// 全局数据管理器（单例）。保存需要跨场景保留的数据：信用点、卡组（程序）、硬件装备。
 /// 挂在场景根目录的一个空物体上。它会调用 DontDestroyOnLoad，切换场景时不会被销毁。
 /// 所有场景读写这些数据都通过 GameManager.Instance，不要在别处再复制一份。
@@ -55,6 +69,23 @@ public class GameManager : MonoBehaviour
     [Tooltip("玩家点击、准备进入的节点。战斗胜利后用它推进地图进度，事件/休息节点则当场推进。")]
     public MapNode pendingMapNode = null;
 
+    [Tooltip("玩家当前所在的地图节点。进入战斗/事件/休息节点时记下，供共享功能行和奖励界面显示当前位置。")]
+    public MapNode currentNode = null;
+
+    [Header("继续游戏 / 暂时退出")]
+
+    [Tooltip("是否有一局正在进行中。点开始游戏后变 true；失败、放弃、通关清空本局数据后变 false。主菜单据此决定“继续游戏”按钮是否显示。")]
+    public bool hasActiveRun = false;
+
+    [Tooltip("暂时退出游戏后，“继续游戏”要回到哪个界面。由各个界面在进入节点/打开奖励时写入。")]
+    public ResumePoint resumePoint = ResumePoint.None;
+
+    [Tooltip("进入奖励界面时保存的固定奖池。从奖励界面暂时退出后，继续游戏用这份奖池原样恢复选项，并把所有领取状态重置为未领取。")]
+    public List<RewardPool> savedRewardPools = new List<RewardPool>();
+
+    [Tooltip("在顶栏点“放弃这场游戏”时设为 true。切到 BattleScene 后 BattleManager 看到它就直接进入失败状态并显示失败弹窗，不会重新开打。")]
+    public bool showDefeatOnStart = false;
+
     /// <summary>
     /// 物体第一次被创建时调用。如果场景里已经有一个 GameManager 留下来，就销毁这个重复的，保证全局只有一份数据。
     /// 销毁前如果旧实例的 startingDeck 是空的、而新实例带着开局卡组（例如在 BattleScene 里直接测试后回到主菜单），会把开局卡组补给旧实例。
@@ -99,6 +130,11 @@ public class GameManager : MonoBehaviour
         Hardwares.Clear();
         Credits = 0;
         currentBattleIsFinalBoss = false;
+        // 开始新一局：主菜单要显示“继续游戏”，并且记录从地图界面开始。
+        hasActiveRun = true;
+        resumePoint = ResumePoint.Map;
+        savedRewardPools.Clear();
+        showDefeatOnStart = false;
         ResetMapProgress();
 
         // 逐张复制，而不是 Deck = startingDeck。这样两个列表互不影响。
@@ -129,6 +165,11 @@ public class GameManager : MonoBehaviour
         Hardwares.Clear();
         Credits = 0;
         currentBattleIsFinalBoss = false;
+        // 这一局结束了：不再有“继续游戏”，清楚记住的界面和奖励快照。
+        hasActiveRun = false;
+        resumePoint = ResumePoint.None;
+        savedRewardPools.Clear();
+        showDefeatOnStart = false;
         // 失败、放弃本局或通关后，地图进度也要一起清掉，下一局会重新生成一张新地图。
         ResetMapProgress();
     }
@@ -136,9 +177,10 @@ public class GameManager : MonoBehaviour
     /// <summary>
     /// 清空本局的地图进度，回到第一区域第一层，并标记地图还没生成。
     /// 调用时机：StartNewRun 开始新一局时、ResetRun 清空本局数据时调用。
-    /// 没有参数，也没有返回值。副作用：mapNodes 清空、currentSector 和 currentFloorInSector 回到 1、mapGenerated 变 false、pendingMapNode 清空。
+    /// 没有参数，也没有返回值。副作用：mapNodes 清空、currentSector 和 currentFloorInSector 回到 1、mapGenerated 变 false、pendingMapNode 和 currentNode 清空。
     /// 为什么要清空 mapNodes 并把 mapGenerated 设为 false：地图是每局随机的，上一局打过的节点不能留到下一局，
     /// 下次进入地图时 MapGenerator 看到没生成过，才会重新生成一张新地图。
+    /// 为什么要清空 currentNode：它是上一局进入过的节点，新一局开始后如果不清理，功能行会显示上一局的位置。
     /// </summary>
     public void ResetMapProgress()
     {
@@ -147,6 +189,7 @@ public class GameManager : MonoBehaviour
         currentFloorInSector = 1;
         mapGenerated = false;
         pendingMapNode = null;
+        currentNode = null;
     }
 
     /// <summary>

@@ -143,6 +143,32 @@ public class BattleManager : MonoBehaviour
     /// </summary>
     void Start()
     {
+        // 玩家在顶栏点“放弃这场游戏”时会设置 showDefeatOnStart，然后切到本场景。
+        // 这种情况下不开打、不准备牌库，直接把状态设为失败，让 BattleUITest 显示现有的失败弹窗。
+        if (GameManager.Instance != null && GameManager.Instance.showDefeatOnStart)
+        {
+            GameManager.Instance.showDefeatOnStart = false;
+            EnterBattleLose();
+            return;
+        }
+
+        // 从奖励界面“暂时退出游戏”后点继续游戏回来：showDefeatOnStart 为 false，但 resumePoint 是 Reward。
+        // 这种情况也不重新开打，直接恢复之前的奖池并打开奖励界面（由 Start 里下面调用 rewardUI.Show 处理）。
+        if (GameManager.Instance != null && GameManager.Instance.resumePoint == ResumePoint.Reward
+            && GameManager.Instance.savedRewardPools.Count > 0)
+        {
+            currentState = BattleState.BattleWin;
+            if (rewardUI != null)
+            {
+                rewardUI.Show(GameManager.Instance.savedRewardPools);
+            }
+            else
+            {
+                Debug.LogError("BattleManager 还没接上奖励主面板 rewardUI，无法恢复奖励界面。");
+            }
+            return;
+        }
+
         if (player == null)
         {
             Debug.LogError("BattleManager 还没接上玩家。请在 Inspector 里拖入挂着 PlayerStatus 的物体。");
@@ -358,7 +384,8 @@ public class BattleManager : MonoBehaviour
         {
             if (enemy.cycleIndex % 2 == 0)
             {
-                AttackSummonOrPlayer(FallbackAttackDamage);
+                // 测试兜底攻击：每层强化让自己的攻击伤害 +1。
+                AttackSummonOrPlayer(FallbackAttackDamage + GetBuffStacks(enemy.buffs, BuffType.Strength));
             }
             else
             {
@@ -375,10 +402,12 @@ public class BattleManager : MonoBehaviour
             {
                 // 每一段伤害都单独选目标：先打最早召唤的召唤物，召唤物没了再打玩家。
                 // 溢出的伤害不会转给下一个召唤物，也不会转给玩家。
+                // 强化 buff 只给怪物自己的攻击加伤害；召唤物伤害和蠕虫伤害都不受它影响。
                 int hitCount = Mathf.Max(1, action.hitCount);
+                int damage = action.amount + GetBuffStacks(enemy.buffs, BuffType.Strength);
                 for (int hit = 0; hit < hitCount; hit++)
                 {
-                    AttackSummonOrPlayer(action.amount);
+                    AttackSummonOrPlayer(damage);
                 }
             }
             else if (action.intent == EnemyIntent.Defend)
@@ -387,8 +416,19 @@ public class BattleManager : MonoBehaviour
             }
             else if (action.intent == EnemyIntent.Buff)
             {
-                // 强化意图：给怪物自己加攻击加成。具体持续回合数等怪物数据定好后再填。
-                enemy.AddBuff(BuffType.Strength, 1);
+                // 强化类意图按配置分派：给自己上正面强化，或者给玩家上负面削弱（只锁定玩家，不对召唤物施放）。
+                // amount 填层数（没填时按旧行为给 1 层），durationTurns 填持续回合数，-1 表示不按时间消失（例如蠕虫）。
+                int stacks = action.amount > 0 ? action.amount : 1;
+                if (action.buffTarget == EnemyActionTarget.Player)
+                {
+                    player.AddBuff(action.buffType, stacks, action.durationTurns);
+                    Debug.Log("怪物对玩家施加了 " + action.buffType + " " + stacks + " 层。");
+                }
+                else
+                {
+                    enemy.AddBuff(action.buffType, stacks, action.durationTurns);
+                    Debug.Log("怪物给自己施加了 " + action.buffType + " " + stacks + " 层，持续 " + action.durationTurns + " 回合。");
+                }
             }
             else
             {
@@ -595,8 +635,36 @@ public class BattleManager : MonoBehaviour
             return;
         }
 
-        target.TakeDamage(amount);
+        // 玩家打出的攻击伤害享受玩家身上强化 buff 的加成：每层让攻击伤害 +1。
+        // 这里只给“伤害”效果加成，蠕虫的持续伤害走 ApplyPoisonToEnemies 不经过这里，召唤物伤害走 SummonsActAtTurnEnd 也不经过这里。
+        int finalDamage = amount + GetBuffStacks(player.buffs, BuffType.Strength);
+        target.TakeDamage(finalDamage);
         RemoveDeadEnemiesFromList();
+    }
+
+    /// <summary>
+    /// 统计某个 buff 列表里指定种类的总层数（所有独立条目加在一起）。
+    /// 调用时机：计算强化 buff 对攻击伤害的加成时调用。
+    /// 参数 buffs：要查询的 buff 列表。参数 type：要统计的 buff 种类。返回值：该种类所有条目的层数之和，没有时返回 0。
+    /// 为什么要累加所有条目：有持续时间的 buff 每次施加都会单独记一条（持续时间各自独立），
+    /// 所以“当前总共有几层强化”必须把所有同种条目的层数加起来，比如 2 层（剩 2 回合）+1 层（剩 3 回合）= 3 层。
+    /// </summary>
+    int GetBuffStacks(List<BuffEntry> buffs, BuffType type)
+    {
+        if (buffs == null)
+        {
+            return 0;
+        }
+
+        int total = 0;
+        foreach (BuffEntry buff in buffs)
+        {
+            if (buff != null && buff.type == type && buff.stacks > 0)
+            {
+                total += buff.stacks;
+            }
+        }
+        return total;
     }
 
     /// <summary>
@@ -1018,6 +1086,16 @@ public class BattleManager : MonoBehaviour
         }
 
         List<RewardPool> rewardPools = CreateRewardPools();
+
+        // 把本次奖池存一份到 GameManager。如果玩家在奖励界面点“暂时退出游戏”再“继续游戏”，
+        // 就用这份快照原样恢复选项，保证奖励内容和退出前一样，同时把所有奖池的领取状态重置为未领取。
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.savedRewardPools.Clear();
+            GameManager.Instance.savedRewardPools.AddRange(rewardPools);
+            GameManager.Instance.resumePoint = ResumePoint.Reward;
+        }
+
         rewardUI.Show(rewardPools);
     }
 

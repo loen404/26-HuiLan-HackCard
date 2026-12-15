@@ -50,6 +50,24 @@ public class RewardUIController : MonoBehaviour
     }
 
     /// <summary>
+    /// 把一组奖池里每个奖池的“已处理”状态重置为未处理，并刷新按钮。
+    /// 调用时机：从奖励界面暂时退出后点继续游戏回来时，由 BattleManager.Start 间接触发重新 Show 之前，
+    /// 在 RewardUIController.Show 里统一调用。
+    /// 为什么要重置：规则要求奖励内容不变，但领取状态回到“都没领取”，让玩家可以重新选择。
+    /// 注意：这里只重置 isFinished，不改奖池里的选项列表，所以选项内容保持和退出前完全一致。
+    /// </summary>
+    void ResetPoolFinishedFlags()
+    {
+        for (int i = 0; i < rewardPools.Count; i++)
+        {
+            if (rewardPools[i] != null)
+            {
+                rewardPools[i].isFinished = false;
+            }
+        }
+    }
+
+    /// <summary>
     /// 打开主面板，并用传入的奖池生成按钮。
     /// 每次调用都会先清掉上一场战斗留下的按钮，再重新生成。
     /// </summary>
@@ -72,6 +90,10 @@ public class RewardUIController : MonoBehaviour
         ClearOldButtons();
         rewardPools.Clear();
         rewardPools.AddRange(pools);
+
+        // 每次打开奖励主面板都把奖池的领取状态重置为未领取，
+        // 这样从奖励界面暂时退出再继续游戏时，选项不变但可以重新领取。
+        ResetPoolFinishedFlags();
 
         CreatePoolButtons();
         RefreshPoolButtons();
@@ -197,6 +219,15 @@ public class RewardUIController : MonoBehaviour
     void OnSkipClicked()
     {
         Debug.Log("跳过本次战斗奖励，返回地图。");
+
+        if (GameManager.Instance != null)
+        {
+            // 奖励界面已经离开，回到地图界面；清空奖励快照和当前节点记录。
+            GameManager.Instance.resumePoint = ResumePoint.Map;
+            GameManager.Instance.savedRewardPools.Clear();
+            GameManager.Instance.currentNode = null;
+        }
+
         SceneManager.LoadScene(MapSceneName);
     }
 }
