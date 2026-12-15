@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
   m_Name: Card_Defend
   m_EditorClassIdentifier: 
-  cardName: Card_Defend
+  cardName: "\u6C99\u76D2\u9694\u79BB"
   description: 
   rarity: 0
   computeCost: 1

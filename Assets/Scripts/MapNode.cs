@@ -12,24 +12,29 @@ public enum NodeType
 }
 
 /// <summary>
-/// 地图上一个节点的数据。它只记录类型、所在区域和区域内的层数，不挂在任何场景物体上。
-/// 地图没有分叉，每一层只有一个节点，所以不再记录同层序号。
+/// 地图上一个节点的数据。它只记录类型、所在区域、区域内的层数、左路还是右路，以及是否已经进入过。
+/// 不挂在任何场景物体上，只作为数据保存在 GameManager 里，跨场景保留。
 ///
-/// 和哪些脚本配合：MapGenerator（创建节点），MapUIController（读取节点生成按钮，决定点击后做什么）。
+/// 和哪些脚本配合：MapGenerator（创建节点并写入 GameManager），MapUIController（读取节点生成按钮，决定能否进入和点击后做什么），
+/// GameManager（保存整张地图和进度，并负责节点完成后的推进）。
 /// </summary>
 public class MapNode
 {
     public NodeType type;       // 节点类型，例如普通战斗或 Boss
     public int sector;          // 所在区域，1 到 3
     public int floorInSector;   // 在所在区域内的第几层，从 1 开始计数
+    public int lane;            // 这一层的第几条路：0 是左路，1 是右路；Boss 层只有一个节点，固定为 0
+    public bool isVisited;      // 是否已经进入过这个节点。进入过的节点不能再重复进入，界面会灰化
 
     /// <summary>
-    /// 创建一个新节点，并把类型、区域和区域内的层数记录下来。
+    /// 创建一个新节点，并把类型、区域、层数、左右路记录下来。
+    /// 参数 laneNumber 默认是 0，Boss 节点不需要单独传。
     /// </summary>
-    public MapNode(NodeType nodeType, int sectorNumber, int floorNumberInSector)
+    public MapNode(NodeType nodeType, int sectorNumber, int floorNumberInSector, int laneNumber = 0)
     {
         type = nodeType;
         sector = sectorNumber;
         floorInSector = floorNumberInSector;
+        lane = laneNumber;
     }
 }

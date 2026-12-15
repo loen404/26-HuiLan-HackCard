@@ -127,12 +127,12 @@ public class BattleManager : MonoBehaviour
     {
         get
         {
-            if (enemies.Count == 0)
+            if (enemies.Count == 0 || enemies[0].intentsThisTurn.Count == 0)
             {
                 return EnemyIntent.Attack;
             }
 
-            return enemies[0].intentThisTurn;
+            return enemies[0].intentsThisTurn[0];
         }
     }
 
@@ -350,41 +350,72 @@ public class BattleManager : MonoBehaviour
     /// </summary>
     void ExecuteEnemyIntent(EnemyStatus enemy)
     {
-        EnemyIntent intent = enemy.intentThisTurn;
         EnemyTurnData turn = GetCurrentTurnData(enemy);
+        List<EnemyActionData> actions = GetCurrentActions(enemy);
 
-        if (intent == EnemyIntent.Attack)
+        // 如果行动循环里配置了多条行动，就按顺序逐条执行；没配置时用测试兜底：攻击和防御交替。
+        if (actions.Count == 0)
         {
-            // 攻击次数和伤害值来自行动循环。没有配置时用测试默认值。
-            int damage = turn != null && turn.actions.Count > 0 ? turn.actions[0].amount : FallbackAttackDamage;
-            int hitCount = turn != null && turn.actions.Count > 0 ? Mathf.Max(1, turn.actions[0].hitCount) : 1;
-
-            // 每一段伤害都单独选目标：先打最早召唤的召唤物，召唤物没了再打玩家。
-            // 溢出的伤害不会转给下一个召唤物，也不会转给玩家。
-            for (int hit = 0; hit < hitCount; hit++)
+            if (enemy.cycleIndex % 2 == 0)
             {
-                AttackSummonOrPlayer(damage);
+                AttackSummonOrPlayer(FallbackAttackDamage);
             }
+            else
+            {
+                enemy.GainShield(FallbackShieldGain);
+            }
+
+            enemy.cycleIndex++;
+            return;
         }
-        else if (intent == EnemyIntent.Defend)
+
+        foreach (EnemyActionData action in actions)
         {
-            int shield = turn != null && turn.actions.Count > 0 ? turn.actions[0].amount : FallbackShieldGain;
-            enemy.GainShield(shield);
-        }
-        else if (intent == EnemyIntent.Buff)
-        {
-            // 强化意图：给怪物自己加攻击加成。目前只做记录，效果细节在后续卡牌和怪物数据完成后补充。
-            enemy.AddBuff(BuffType.Strength, 1);
-        }
-        else
-        {
-            // 未知意图：具体效果按 specialId 分派。目前还没有分派表，先打印提示，不做任何事。
-            string specialId = turn != null && turn.actions.Count > 0 ? turn.actions[0].specialId : "";
-            Debug.LogWarning("未知意图还没有对应的效果，specialId = \"" + specialId + "\"。");
+            if (action.intent == EnemyIntent.Attack)
+            {
+                // 每一段伤害都单独选目标：先打最早召唤的召唤物，召唤物没了再打玩家。
+                // 溢出的伤害不会转给下一个召唤物，也不会转给玩家。
+                int hitCount = Mathf.Max(1, action.hitCount);
+                for (int hit = 0; hit < hitCount; hit++)
+                {
+                    AttackSummonOrPlayer(action.amount);
+                }
+            }
+            else if (action.intent == EnemyIntent.Defend)
+            {
+                enemy.GainShield(action.amount);
+            }
+            else if (action.intent == EnemyIntent.Buff)
+            {
+                // 强化意图：给怪物自己加攻击加成。具体持续回合数等怪物数据定好后再填。
+                enemy.AddBuff(BuffType.Strength, 1);
+            }
+            else
+            {
+                // 未知意图：具体效果按 specialId 分派。目前还没有分派表，先打印提示，不做任何事。
+                Debug.LogWarning("未知意图还没有对应的效果，specialId = \"" + action.specialId + "\"。");
+            }
         }
 
         // 行动循环向后移动一格，下回合就是下一个意图。
         enemy.cycleIndex++;
+    }
+
+    /// <summary>
+    /// 取出怪物当前回合配置的行动列表。没有配置行动循环或这一回合没有行动时，返回空列表。
+    /// 调用时机：决定意图、执行意图时都会用到。
+    /// 参数 enemy：要查询的怪物。
+    /// 为什么返回空列表而不是 null：调用方不用每次判空，统一用 Count == 0 判断即可。
+    /// </summary>
+    List<EnemyActionData> GetCurrentActions(EnemyStatus enemy)
+    {
+        EnemyTurnData turn = GetCurrentTurnData(enemy);
+        if (turn == null || turn.actions == null)
+        {
+            return new List<EnemyActionData>();
+        }
+
+        return turn.actions;
     }
 
     /// <summary>
@@ -422,7 +453,13 @@ public class BattleManager : MonoBehaviour
     /// 副作用：扣算力和带宽，把牌移到弃牌堆，然后按 effects 依次结算。
     /// 为什么先扣资源再结算：资源不够就不能打，先检查、扣除，确认成功后效果才生效。
     /// </summary>
-    public bool TryPlayCard(CardData card)
+    /// <summary>
+    /// 用一张手牌。需要选择单体目标时，targetEnemy 就是玩家点选的那个怪物；不需要目标时传 null。
+    /// 调用时机：玩家点手牌按钮或点目标怪物时，由界面调用。旧接口 TryPlayCard(card) 会转到这里，目标传 null。
+    /// 参数 card：要打出的牌。参数 targetEnemy：单体目标，传 null 表示自动选最左边还活着的怪物。
+    /// 返回值 bool：true 表示打出成功，false 表示被拒绝。
+    /// </summary>
+    public bool TryPlayCard(CardData card, EnemyStatus targetEnemy)
     {
         if (currentState != BattleState.PlayerTurn)
         {
@@ -452,7 +489,7 @@ public class BattleManager : MonoBehaviour
         hand.Remove(card);
         discardPile.Add(card);
 
-        ApplyCardEffects(card);
+        ApplyCardEffects(card, targetEnemy);
 
         // 如果效果导致所有怪物死亡，立即胜利，不再继续。
         RemoveDeadEnemiesFromList();
@@ -465,12 +502,21 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
+    /// 用一张手牌，自动选最左边的怪物当目标。旧的界面代码还在用这个重载。
+    /// 参数 card：要打出的牌。返回值：true 表示打出成功。
+    /// </summary>
+    public bool TryPlayCard(CardData card)
+    {
+        return TryPlayCard(card, null);
+    }
+
+    /// <summary>
     /// 按顺序结算一张卡的所有效果。
     /// 调用时机：TryPlayCard 扣完资源、牌进入弃牌堆之后调用。
-    /// 参数 card：正在打出的卡。
+    /// 参数 card：正在打出的卡。参数 targetEnemy：玩家选中的单体目标，null 表示自动选。
     /// 为什么是按列表顺序：卡牌的效果有先后关系，比如先加护盾再造成伤害，和先伤害再加护盾结果不同，所以要按写的顺序来。
     /// </summary>
-    void ApplyCardEffects(CardData card)
+    void ApplyCardEffects(CardData card, EnemyStatus targetEnemy)
     {
         // 迁移过渡：如果卡还在用旧的 damage 和 defense 字段，没有 effects，就按旧字段结算。
         // 4 张卡迁移到 effects 之后，这段兼容代码会删掉。
@@ -478,7 +524,7 @@ public class BattleManager : MonoBehaviour
         {
             if (card.damage > 0)
             {
-                DealDamageToTarget(card.damage);
+                DealDamageToTarget(card.damage, targetEnemy);
             }
             if (card.defense > 0)
             {
@@ -489,21 +535,27 @@ public class BattleManager : MonoBehaviour
 
         foreach (CardEffect effect in card.effects)
         {
-            ApplySingleEffect(effect, card);
+            ApplySingleEffect(effect, card, targetEnemy);
+
+            // 目标可能在第一条效果里被打死了，后面的效果就要重新选“最左边还活着的怪物”。
+            if (targetEnemy != null && targetEnemy.IsDead)
+            {
+                targetEnemy = null;
+            }
         }
     }
 
     /// <summary>
     /// 结算一条效果。根据效果种类分派到具体的处理。
-    /// 参数 effect：这一条效果的数据。参数 card：所属的卡，用来判断目标类型。
+    /// 参数 effect：这一条效果的数据。参数 card：所属的卡，用来判断目标类型。参数 targetEnemy：玩家选中的单体目标。
     /// 为什么用 switch：每种效果的处理完全不同，分开写比混在一起好读。
     /// </summary>
-    void ApplySingleEffect(CardEffect effect, CardData card)
+    void ApplySingleEffect(CardEffect effect, CardData card, EnemyStatus targetEnemy)
     {
         switch (effect.effectType)
         {
             case CardEffectType.Damage:
-                DealDamageToTarget(effect.amount);
+                DealDamageToTarget(effect.amount, targetEnemy);
                 break;
 
             case CardEffectType.Shield:
@@ -512,7 +564,7 @@ public class BattleManager : MonoBehaviour
                 break;
 
             case CardEffectType.Poison:
-                ApplyPoisonToEnemies(effect.amount, card.targetType);
+                ApplyPoisonToEnemies(effect.amount, card.targetType, targetEnemy);
                 break;
 
             case CardEffectType.Draw:
@@ -531,27 +583,49 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 对目标造成伤害。目前卡牌的目标还没有让玩家选，所以先打最左边那个怪物，目标选择做好后再改。
-    /// 参数 amount：伤害值。
-    /// 为什么先打最左边：规则里“召唤物攻击最左边的敌人”也是这个顺序，保持一致，玩家容易预测。
+    /// 对目标造成伤害。如果玩家选了单体目标，就打他选的那个；没选就自动打最左边还活着的怪物。
+    /// 参数 amount：伤害值。参数 preferredTarget：玩家选中的目标，可以为 null。
+    /// 为什么自动打最左边：规则里“召唤物攻击最左边的敌人”也是这个顺序，保持一致，玩家容易预测。
     /// </summary>
-    void DealDamageToTarget(int amount)
+    void DealDamageToTarget(int amount, EnemyStatus preferredTarget)
     {
-        if (enemies.Count == 0)
+        EnemyStatus target = PickSingleTarget(preferredTarget);
+        if (target == null)
         {
             return;
         }
 
-        enemies[0].TakeDamage(amount);
+        target.TakeDamage(amount);
         RemoveDeadEnemiesFromList();
     }
 
     /// <summary>
-    /// 对怪物施加毒。单体只给第一个怪物，全体给所有怪物。
-    /// 参数 stacks：毒的层数。参数 targetType：卡牌的目标类型，决定施加给谁。
+    /// 从敌人列表里选一个单体目标。优先用玩家选中的那个；它没选、或者选中的已经死了，就退回最左边还活着的怪物。
+    /// 调用时机：结算单体伤害、单体毒时调用。
+    /// 参数 preferredTarget：玩家选中的目标，可以为 null。
+    /// 返回值：选中的怪物；没有怪物时返回 null。
+    /// </summary>
+    EnemyStatus PickSingleTarget(EnemyStatus preferredTarget)
+    {
+        if (preferredTarget != null && enemies.Contains(preferredTarget) && !preferredTarget.IsDead)
+        {
+            return preferredTarget;
+        }
+
+        if (enemies.Count > 0)
+        {
+            return enemies[0];
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// 对怪物施加毒。全体目标时给每个怪物都施加；单体时给玩家选中的目标，没选就给最左边的。
+    /// 参数 stacks：毒的层数。参数 targetType：卡牌的目标类型，决定施加给谁。参数 preferredTarget：玩家选中的单体目标。
     /// 为什么毒要用层数：规则定的是每次触发造成等于当前层数的伤害，然后层数减 1。
     /// </summary>
-    void ApplyPoisonToEnemies(int stacks, CardTargetType targetType)
+    void ApplyPoisonToEnemies(int stacks, CardTargetType targetType, EnemyStatus preferredTarget)
     {
         if (targetType == CardTargetType.AllEnemies)
         {
@@ -560,9 +634,13 @@ public class BattleManager : MonoBehaviour
                 enemy.AddBuff(BuffType.Poison, stacks);
             }
         }
-        else if (enemies.Count > 0)
+        else
         {
-            enemies[0].AddBuff(BuffType.Poison, stacks);
+            EnemyStatus target = PickSingleTarget(preferredTarget);
+            if (target != null)
+            {
+                target.AddBuff(BuffType.Poison, stacks);
+            }
         }
     }
 
@@ -795,39 +873,46 @@ public class BattleManager : MonoBehaviour
     /// <summary>
     /// 为每个怪物决定本回合的意图。从它自己的行动循环里取出当前回合的第一条行动类型。
     /// 调用时机：每次进入出牌阶段时调用，让玩家能看到怪物下一步的意图。
-    /// 没有参数，也没有返回值。会修改每个怪物的 intentThisTurn。
+    /// 没有参数，也没有返回值。会修改每个怪物的 intentsThisTurn。
     /// 为什么用循环：怪物的行动是按固定顺序重复的，玩家可以根据规律预测，形成策略。
     /// </summary>
     void PrepareEnemyIntents()
     {
         foreach (EnemyStatus enemy in enemies)
         {
-            enemy.intentThisTurn = GetIntentFromCycle(enemy);
+            enemy.intentsThisTurn = GetIntentsFromCycle(enemy);
         }
     }
 
     /// <summary>
-    /// 从怪物的行动循环里取出它本回合的意图。没有配置循环时，用测试用的攻击与防御交替。
+    /// 从怪物的行动循环里取出它本回合的意图列表。
     /// 调用时机：PrepareEnemyIntents 里，每个怪物调用一次。
-    /// 参数 enemy：要查询的怪物。返回值是这个怪物本回合的意图类型。
-    /// 为什么没配置时交替：这样即使还没做怪物数据，战斗也能跑起来，方便测试。
+    /// 参数 enemy：要查询的怪物。返回值：本回合的意图列表，最多两个。
+    /// 规则：同一个回合里相同类型的意图合并成一个图标，比如“两次攻击”只显示一个攻击图标。
+    /// 为什么没配置循环时用攻击和防御交替：这样即使还没做怪物数据，战斗也能跑起来，方便测试。
     /// </summary>
-    EnemyIntent GetIntentFromCycle(EnemyStatus enemy)
+    List<EnemyIntent> GetIntentsFromCycle(EnemyStatus enemy)
     {
-        EnemyTurnData turn = GetCurrentTurnData(enemy);
+        List<EnemyIntent> intents = new List<EnemyIntent>();
+        List<EnemyActionData> actions = GetCurrentActions(enemy);
 
-        if (turn == null)
+        if (actions.Count == 0)
         {
             // 测试兜底：偶数回合攻击，奇数回合防御。
-            return enemy.cycleIndex % 2 == 0 ? EnemyIntent.Attack : EnemyIntent.Defend;
+            intents.Add(enemy.cycleIndex % 2 == 0 ? EnemyIntent.Attack : EnemyIntent.Defend);
+            return intents;
         }
 
-        if (turn.actions == null || turn.actions.Count == 0)
+        foreach (EnemyActionData action in actions)
         {
-            return EnemyIntent.Attack;
+            // 同一种意图只留一个，达到两个就不再加了。
+            if (!intents.Contains(action.intent) && intents.Count < 2)
+            {
+                intents.Add(action.intent);
+            }
         }
 
-        return turn.actions[0].intent;
+        return intents;
     }
 
     /// <summary>
@@ -874,34 +959,57 @@ public class BattleManager : MonoBehaviour
     {
         for (int i = 0; i < enemies.Count; i++)
         {
-            switch (enemies[i].intentThisTurn)
+            for (int intentIndex = 0; intentIndex < enemies[i].intentsThisTurn.Count; intentIndex++)
             {
-                case EnemyIntent.Attack:
-                    Debug.Log("第 " + (i + 1) + " 个怪物正在准备攻击...");
-                    break;
-                case EnemyIntent.Defend:
-                    Debug.Log("第 " + (i + 1) + " 个怪物正在准备防御...");
-                    break;
-                case EnemyIntent.Buff:
-                    Debug.Log("第 " + (i + 1) + " 个怪物正在准备强化...");
-                    break;
-                default:
-                    Debug.Log("第 " + (i + 1) + " 个怪物的意图未知...");
-                    break;
+                EnemyIntent intent = enemies[i].intentsThisTurn[intentIndex];
+                string prefix = "第 " + (i + 1) + " 个怪物（意图 " + (intentIndex + 1) + "）";
+
+                switch (intent)
+                {
+                    case EnemyIntent.Attack:
+                        Debug.Log(prefix + "正在准备攻击...");
+                        break;
+                    case EnemyIntent.Defend:
+                        Debug.Log(prefix + "正在准备防御...");
+                        break;
+                    case EnemyIntent.Buff:
+                        Debug.Log(prefix + "正在准备强化...");
+                        break;
+                    default:
+                        Debug.Log(prefix + "的意图未知...");
+                        break;
+                }
             }
         }
     }
 
     /// <summary>
-    /// 怪物全部死亡，战斗胜利。停在胜利状态，生成本场奖池，然后打开奖励主面板。
+    /// 怪物全部死亡，战斗胜利。停在胜利状态；普通战斗会生成本场奖池并打开奖励主面板，第三区域的大 Boss 战则直接进入通关流程（不开奖励面板）。
     /// 调用时机：怪物列表被清空时，由 EndPlayerTurn、EnterEnemyTurn、TryPlayCard 调用。
-    /// 没有参数，也没有返回值。副作用：状态变为胜利，奖励面板打开。
-    /// 为什么停在胜利而不切场景：奖励面板就在这个场景里，玩家在面板里选完后再由面板负责返回地图。
+    /// 没有参数，也没有返回值。副作用：状态变为胜利；普通战斗时奖励面板会打开，大 Boss 战时不打开，等 BattleUITest 显示通关弹窗。
+    /// 为什么停在胜利而不切场景：奖励面板和通关弹窗都在这个场景里，玩家在面板里选完后再由面板负责返回地图。
+    /// 为什么用 GameManager.currentBattleIsFinalBoss 判断：只有地图上点击第三区域的 Boss 节点时才会把它设为 true，避免普通战斗误显示通关。
     /// </summary>
     void EnterBattleWin()
     {
         currentState = BattleState.BattleWin;
         Debug.Log("战斗胜利！");
+
+        // 战斗胜利说明玩家点选的这个地图节点已经完成，推进地图进度：
+        // 普通节点楼层加 1；区域 Boss 打完进入下一区域；最终 Boss 打完标记这一局结束。
+        // 如果这场战斗不是从地图进来的（例如直接打开 BattleScene 测试），pendingMapNode 为空，这里什么都不做。
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.CompletePendingNode();
+        }
+
+        // 只有第三区域的大 Boss 被打败，才进入通关流程，不打开普通奖励面板。
+        bool isFinalBoss = GameManager.Instance != null && GameManager.Instance.currentBattleIsFinalBoss;
+        if (isFinalBoss)
+        {
+            Debug.Log("大 Boss 已被击败，进入通关流程。");
+            return;
+        }
 
         if (rewardUI == null)
         {

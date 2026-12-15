@@ -1,35 +1,38 @@
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Events;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
+// 这个脚本负责战斗界面，挂在 BattleScene 的 Canvas 上。
+// 它做的事情：显示玩家、怪物、召唤物和 buff 的数值；在屏幕底部搭出一排（抽牌堆、手牌、弃牌堆，弃牌堆上方是结束回合按钮）；
+// 按手牌生成出牌按钮（需要单体目标的卡先点卡再点怪物）；点开牌堆时弹出只读的小页面；把“结束回合”按钮转交给 BattleManager；
+// 在屏幕中间搭出多怪物区域（每个怪物上方是意图图标，中间是头像，下方是血量和护盾，再下一行是 buff）；
+// 战斗失败或打败第三区域大 Boss 时，显示整屏不透明的失败弹窗 / 通关弹窗，并禁用所有战斗按钮。
+// 它不判断任何规则。能不能出牌、扣多少资源、怪物怎么行动，全部由 BattleManager 决定。
+// 和哪些脚本配合：BattleManager（读取牌堆、手牌、怪物和召唤物列表，调用 TryPlayCard 和 EndPlayerTurn），
+// PlayerStatus 和 EnemyStatus（数值与 buff），CardData（卡名和费用），SummonUnit（召唤物数据），BuffEntry（buff 数据），
+// GameManager（返回主界面时调用 ResetRun 清空本局数据，以及读取 currentBattleIsFinalBoss 判断是否显示通关弹窗）。
+// 底部一排、怪物区域和各种弹窗都由代码直接生成在 Canvas 下面，不挂在奖励面板（RewardMainPanel、RewardSelectionPanel）里，
+// 所以奖励面板隐藏时它们依然可见。场景里只需要拖入 BattleManager、PlayerStatus、数值文字、结束回合按钮和字体。
+
 /// <summary>
-/// 战斗测试界面。把本脚本挂在 Canvas 上，或 Canvas 下面的一个空物体上。
-///
-/// 它不负责战斗规则，只做两件事：
-/// 把玩家和敌人的数值写到屏幕上的文字里；
-/// 把按钮点击转交给 BattleManager。
-/// 和哪些脚本配合：BattleManager（出牌、结束回合），PlayerStatus 和 EnemyStatus（读取数值）。
-/// 注意：这是旧的测试界面，只有 4 个固定按钮。战斗界面改造时会整体替换，不要在这里继续加功能。
-///
-/// 屏幕下方的 4 个按钮，按牌库从左到右的顺序，对应战斗开始前 drawPile 里的前 4 张牌。
-/// 读牌库发生在 Awake。Awake 会在所有脚本的 Start 之前跑完，
-/// 所以这时牌还没被 BattleManager 抽进手里。
+/// 战斗界面控制器。每帧读取战斗数据刷新文字和按钮，按钮点击后交给 BattleManager 处理。
+/// 手牌按钮按手牌的位置生成，而不是按卡牌引用对应：同一种卡可能有好几张，按引用会分不清是哪一张。
 /// </summary>
 public class BattleUITest : MonoBehaviour
 {
     [Header("战斗引用")]
 
-    [Tooltip("场景里的战斗管理器。")]
+    [Tooltip("场景里的战斗管理器。界面每帧读取它的数据，按钮点击也交给它处理。")]
     public BattleManager battleManager;
 
-    [Tooltip("玩家状态。界面用它来显示生命、算力和带宽。")]
+    [Tooltip("场景里挂着 PlayerStatus 的玩家物体。界面用它显示生命、护盾、算力、带宽。")]
     public PlayerStatus player;
-
-    [Tooltip("敌人状态。界面用它来显示生命。")]
-    public EnemyStatus enemy;
 
     [Header("数值文字")]
 
-    [Tooltip("左上角：玩家生命。护盾会写在同一行，因为伤害先扣护盾。")]
+    [Tooltip("左上角：玩家生命和护盾。")]
     public Text playerHealthText;
 
     [Tooltip("玩家当前算力和算力上限。")]
@@ -38,101 +41,357 @@ public class BattleUITest : MonoBehaviour
     [Tooltip("玩家当前带宽和带宽上限。")]
     public Text playerBandwidthText;
 
-    [Tooltip("敌人当前生命。护盾写在同一行。")]
+    [Tooltip("玩家身上的 buff。没有拖入时，界面会在带宽文字下面自动生成一行。")]
+    public Text buffText;
+
+    [Tooltip("旧的怪物文字。现在怪物区域改为每个怪物单独一块，这个字段只用于兼容旧场景引用，可以留空。")]
     public Text enemyHealthText;
 
-    [Header("按钮")]
+    [Tooltip("右上角：召唤物列表。没有拖入时，界面会自动在右上角生成。")]
+    public Text summonText;
 
-    [Tooltip("屏幕下方的 4 个出牌按钮，顺序要和牌库前 4 张一致。")]
-    public Button[] cardButtons = new Button[4];
+    [Header("结束回合按钮")]
 
-    [Tooltip("屏幕右侧的结束回合按钮。")]
+    [Tooltip("结束回合按钮。界面会把它移到底部右边、弃牌堆的上方，所以它在场景里放哪里都可以。只有出牌阶段可以点。")]
     public Button endTurnButton;
 
     [Header("字体")]
 
-    [Tooltip("可选。拖入支持中文的字体。不填则继续用文字组件上现有的字体。")]
+    [Tooltip("拖入 SIMHEI 字体。运行时生成的按钮和弹窗文字都用它，不然中文会显示成方块。")]
     public Font chineseFont;
 
-    // 开局从牌库抄下来的 4 张牌。之后牌库会被抽空，按钮仍然拿着这 4 份数据。
-    CardData[] cardsForButtons = new CardData[4];
+    [Header("意图图标（可选，以后导入美术用）")]
+
+    [Tooltip("攻击意图的图片。拖入后会用图片代替红色方块，并且不再显示占位文字。不拖则显示红色方块加“攻”字。")]
+    public Sprite attackIntentSprite;
+
+    [Tooltip("防御意图的图片。拖入后会用图片代替蓝色方块，并且不再显示占位文字。不拖则显示蓝色方块加“防”字。")]
+    public Sprite defendIntentSprite;
+
+    [Tooltip("强化意图的图片。拖入后会用图片代替黄色方块，并且不再显示占位文字。不拖则显示黄色方块加“强”字。")]
+    public Sprite buffIntentSprite;
+
+    [Tooltip("未知意图的图片。拖入后会用图片代替灰色方块，并且不再显示占位文字。不拖则显示灰色方块加“?”字。")]
+    public Sprite unknownIntentSprite;
+
+    [Header("结算弹窗背景")]
+
+    [Tooltip("失败弹窗和通关弹窗共用的背景图。拖入后铺满整个弹窗，并在图片上盖一层半透明暗色保证文字看得清。不拖则使用纯深色背景。")]
+    public Sprite resultPopupBackground;
+
+    // 底部一排的尺寸，参考分辨率是 1920x1080。
+    // 总宽 = 抽牌堆 140 + 间距 20 + 手牌区 1400 + 间距 20 + 弃牌列 140 = 1720，屏幕里放得下。
+    const float PileButtonWidth = 140f;
+    const float PileButtonHeight = 90f;
+    const float BottomRowSpacing = 20f;
+    const float BottomRowBottomMargin = 20f;
+    const float BottomRowHeight = 160f;
+    const float BottomRowWidth = PileButtonWidth * 2f + HandRowWidth + BottomRowSpacing * 2f;
+    const float EndTurnButtonHeight = 50f;
+    const float ColumnSpacing = 10f;
+
+    // 手牌区域。规则上限是 10 张，每张宽 130、间距 8，总宽 1372，所以区域宽 1400。
+    const float HandButtonWidth = 130f;
+    const float HandButtonHeight = 90f;
+    const float HandSpacing = 8f;
+    const float HandRowWidth = 1400f;
+    const float HandRowHeight = 110f;
+
+    // 弹窗里文字的字号。
+    const int PopupFontSize = 24;
+
+    // 失败弹窗的标题、正文和按钮。标题和正文是玩家失败后看到的内容。
+    const string DefeatTitleText = "-连接中断 · 入侵失败";
+    const string DefeatBodyText = "防火墙的反制程序已锁定你的终端，本次数据链路被迫切断。别让一次宕机终止进程——清理缓存，重构你的程序与硬件，重新接入网络。下一次，Root 权限一定属于你。";
+    const int DefeatTitleFontSize = 76;
+    const int DefeatBodyFontSize = 34;
+    const int DefeatButtonFontSize = 32;
+
+    // 点“返回主界面”后要切换到的场景名字，必须和 Build Settings 里的场景名一致。
+    const string MainMenuSceneName = "MainMenu";
+
+    // 通关弹窗的标题、正文和按钮。只有第三区域大 Boss 被打败后才会显示。
+    const string VictoryTitleText = "Root 权限已获取";
+    const string VictoryBodyText = "三层数据扇区全部突破，核心矩阵已沦陷。\nRoot Access Granted.\n恭喜通关，感谢你在这场赛博入侵中的精彩构筑。";
+    const int VictoryTitleFontSize = 84;
+    const int VictoryBodyFontSize = 36;
+
+    // 怪物区域的尺寸和位置，参考分辨率 1920x1080。
+    // 整个区域放在屏幕中部偏上，三个怪物横着排；最多三个怪物，所以按 3 个算宽度。
+    const float EnemyAreaWidth = 1200f;
+    const float EnemyAreaHeight = 420f;
+    const float EnemyAreaTopOffset = -110f; // 距离屏幕顶部的距离（锚点在顶部）
+    const float EnemySlotWidth = 320f;
+    const float EnemySlotSpacing = 60f;
+    const float EnemyAvatarSize = 140f;
+    const float EnemyIntentSize = 56f;
+    const float EnemyIntentSpacing = 8f;
+    const float EnemyInfoHeight = 34f;
+    const int EnemyTextFontSize = 22;
+
+    // 意图图标的颜色：攻击红、防御蓝、强化黄、未知灰。和场景里原来的占位方块颜色一致。
+    static readonly Color AttackIconColor = new Color(1f, 0f, 0f, 1f);
+    static readonly Color DefendIconColor = new Color(0f, 0.21421766f, 1f, 1f);
+    static readonly Color BuffIconColor = new Color(1f, 0.9934969f, 0f, 1f);
+    static readonly Color UnknownIconColor = new Color(0.5f, 0.5f, 0.5f, 1f);
+
+    // 怪物头像默认颜色。正式头像美术做好后替换这里。
+    static readonly Color EnemyAvatarColor = new Color(0.85f, 0.25f, 0.25f, 1f);
+
+    // 选中目标时，怪物头像的高亮色和普通色。高亮色用亮黄色，和界面其他颜色区分开。
+    static readonly Color EnemyAvatarHighlightColor = new Color(1f, 0.85f, 0.3f, 1f);
+
+    // 当前选中的单体目标。玩家点了需要选目标的卡后，再点一个怪物，这里记下它；再点同一张卡或点空白处会取消。
+    EnemyStatus selectedTarget;
+
+    // 正在等待选择单体目标的手牌下标。-1 表示没有在选目标。
+    int pendingTargetHandIndex = -1;
+
+    // 怪物区域的根物体。每个怪物一块，块里的物体每次显示时销毁重建（数量最多三个，重建开销很小）。
+    RectTransform enemyArea;
+
+    // 当前显示的手牌按钮。下标和 BattleManager.hand 的下标一一对应，点击时就靠这个下标找到对应的牌。
+    readonly List<Button> handButtons = new List<Button>();
+
+    // 上一次生成手牌按钮时手牌的样子。手牌内容变了才重新生成，没变就不动，避免每帧销毁再创建。
+    readonly List<CardData> lastBuiltHand = new List<CardData>();
+
+    // 手牌区域的物体。手牌按钮都生成在它下面。
+    RectTransform handRow;
+
+    // 抽牌堆和弃牌堆按钮上显示张数的文字。
+    Text drawPileLabel;
+    Text discardPileLabel;
+
+    // 点开牌堆时显示的弹窗。平时隐藏。
+    GameObject pilePopupRoot;
+    Text pilePopupText;
+
+    // 抽牌堆、弃牌堆和牌堆弹窗关闭按钮。战斗失败时要禁用它们，所以要把按钮引用记下来。
+    Button drawPileButton;
+    Button discardPileButton;
+    Button pilePopupCloseButton;
+
+    // 失败弹窗的根物体。整屏不透明的面板，战斗失败时显示，平时隐藏。
+    // 它和战斗界面在同一个场景里，不单独做场景，切换场景不会卡。
+    GameObject defeatPopupRoot;
+
+    // 通关弹窗的根物体。和失败弹窗一样是整屏不透明的面板，只有打完第三区域大 Boss 时才显示。
+    GameObject victoryPopupRoot;
+
+    // 所有必需的引用都接好、界面都搭好之后才会变成 true。没接好时 Update 直接跳过，避免空引用报错。
+    bool isReady;
 
     /// <summary>
-    /// 场景加载后、第一回合开始抽牌之前，抄下牌库并给按钮登记点击事件。
-    /// 调用时机：Unity 在物体启动时自动调用一次，早于所有脚本的 Start。
-    /// 没有参数，也没有返回值。会读取 BattleManager 的牌库、绑定按钮事件、设置字体。
-    /// 为什么要在 Awake 里抄牌：Awake 先于 BattleManager 的 Start 执行，那时牌还没被抽进手里，抄到的是完整的前 4 张。
-    /// 为什么先判空：如果引用没拖好，后面的操作会直接报空引用错误，提前报错更容易找到原因。
+    /// 场景加载后，Unity 自动调用一次。检查引用，补齐数值文字，搭出底部一排和弹窗，并给结束回合按钮绑定事件。
+    /// 调用时机：BattleScene 加载时，早于所有脚本的 Start。
+    /// 没有参数，也没有返回值。副作用：可能在 Canvas 下新增文字、按钮和弹窗，并把结束回合按钮移到底部。
+    /// 为什么要先判空再继续：引用没接好时，后面的每一步都会报空引用，提前给出明确提示更容易找到原因。
     /// </summary>
     void Awake()
     {
-        if (battleManager == null || player == null || enemy == null)
+        if (battleManager == null || player == null)
         {
-            Debug.LogError("BattleUITest 还没接上 BattleManager、玩家或敌人。");
+            Debug.LogError("BattleUITest 还没接上 BattleManager 或玩家（PlayerStatus）。请在 Inspector 里拖入。");
             return;
         }
 
-        CopyFirstFourCards();
-        BindCardButtons();
+        if (chineseFont == null)
+        {
+            Debug.LogWarning("BattleUITest 没有拖入 SIMHEI 字体，界面中文可能显示成方块。");
+        }
+
+        // 顺序：先补齐数值文字，再统一换字体，然后搭底部一排（它会用到结束回合按钮），最后做弹窗。
+        // 弹窗最后创建，层级在最上面，才能盖住其他界面。
+        CreateMissingStatusTexts();
+        ApplyChineseFontToTexts();
+        BuildBottomRow();
         BindEndTurnButton();
-        ApplyChineseFont();
+        CreateEnemyArea();
+        CreatePilePopup();
+        CreateDefeatPopup();
+        CreateVictoryPopup();
+
+        isReady = true;
     }
 
     /// <summary>
-    /// 每帧把最新数值写到文字上，并按“牌是否还在手里”刷新按钮能不能点。
-    /// 调用时机：Unity 每帧自动调用一次。
-    /// 为什么每帧刷新：界面只是数据的显示器，数值一变就要跟着变，不需要在每次变化时手动通知。
+    /// 每帧调用一次。依次做：清掉已经死掉或选中的目标、检查是否要显示失败/通关弹窗、处理点空白取消选目标、
+    /// 手牌变了就重新生成按钮，然后刷新数值、怪物区域、按钮能否点击。
+    /// 调用时机：Unity 每帧自动调用。
+    /// 为什么每帧刷新：界面只是数据的显示器，数值一变就要跟着变，不需要在每次变化的地方手动通知界面。
     /// </summary>
     void Update()
     {
-        if (player == null || enemy == null || battleManager == null)
+        if (!isReady)
         {
             return;
         }
 
+        if (selectedTarget != null && (!battleManager.enemies.Contains(selectedTarget) || selectedTarget.IsDead))
+        {
+            selectedTarget = null;
+        }
+
+        // 战斗失败时显示失败弹窗，并禁用所有战斗按钮。弹窗只显示一次，打开后这里不再重复调用。
+        if (battleManager.currentState == BattleState.BattleLose && defeatPopupRoot != null && !defeatPopupRoot.activeSelf)
+        {
+            ShowDefeatPopup();
+        }
+
+        // 打完第三区域大 Boss 后显示通关弹窗。只有 currentBattleIsFinalBoss 为 true 才会显示。
+        bool isFinalBossWin = battleManager.currentState == BattleState.BattleWin
+            && GameManager.Instance != null
+            && GameManager.Instance.currentBattleIsFinalBoss;
+        if (isFinalBossWin && victoryPopupRoot != null && !victoryPopupRoot.activeSelf)
+        {
+            ShowVictoryPopup();
+        }
+
+        HandleCancelClick();
+        RebuildHandIfChanged();
         RefreshStatusText();
-        RefreshCardButtons();
+        RefreshEnemyArea();
+        RefreshHandButtons();
+        RefreshPileLabels();
         RefreshEndTurnButton();
     }
 
     /// <summary>
-    /// 按牌库当前顺序，把前 4 张记到按钮用的数组里。不足 4 张的位置保持空。
+    /// 如果 buff 文字和召唤物文字没有拖入，就在代码里生成一个。
+    /// 调用时机：Awake 时调用一次，在换字体之前。
+    /// 副作用：可能在 Canvas 下新增两段文字。
+    /// 为什么 buff 放在带宽文字下面：规则要求 buff 紧接在左上角的数值下面，悬停说明以后再加。
+    /// 为什么召唤物放右上角：规则要求召唤物在右上角，图标要小。
     /// </summary>
-    void CopyFirstFourCards()
+    void CreateMissingStatusTexts()
     {
-        for (int i = 0; i < cardsForButtons.Length; i++)
+        if (buffText == null && playerBandwidthText != null)
         {
-            bool pileHasThisCard = battleManager.drawPile != null && i < battleManager.drawPile.Count;
-            cardsForButtons[i] = pileHasThisCard ? battleManager.drawPile[i] : null;
+            RectTransform bandwidthRect = playerBandwidthText.rectTransform;
+            buffText = CreateFloatingText("BuffText", bandwidthRect.anchorMin, bandwidthRect.pivot,
+                bandwidthRect.anchoredPosition + new Vector2(0f, -45f), new Vector2(600f, 80f), TextAnchor.UpperLeft);
+        }
+
+        if (summonText == null)
+        {
+            summonText = CreateFloatingText("SummonText", new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-40f, -140f), new Vector2(460f, 220f), TextAnchor.UpperRight);
         }
     }
 
     /// <summary>
-    /// 给每个出牌按钮登记点击。循环变量不能直接放进监听，否则 4 个按钮会都变成最后一格。
-    /// 所以先把序号抄进 buttonIndex，监听里只用这份抄本。
+    /// 给所有已经在场景里的文字换上中文字体。没有拖入字体时什么都不做。
     /// 调用时机：Awake 时调用一次。
-    /// 没有参数，也没有返回值。副作用是给每个按钮添加点击事件，并写上卡名和费用。
-    /// 注意：这里是按卡牌在牌库中的位置对应按钮，同名卡会各占一个位置。新界面改造时要改成按手牌位置对应。
+    /// 为什么要单独换：场景里的文字如果还用默认字体，中文会变成方块。
     /// </summary>
-    void BindCardButtons()
+    void ApplyChineseFontToTexts()
     {
-        for (int i = 0; i < cardButtons.Length; i++)
-        {
-            int buttonIndex = i;
-            Button button = cardButtons[i];
-
-            if (button == null)
-            {
-                continue;
-            }
-
-            button.onClick.AddListener(() => PlayCardByIndex(buttonIndex));
-            WriteCardOnButton(button, cardsForButtons[i]);
-        }
+        SetFont(playerHealthText);
+        SetFont(playerComputeText);
+        SetFont(playerBandwidthText);
+        SetFont(buffText);
+        SetFont(enemyHealthText);
+        SetFont(summonText);
     }
 
     /// <summary>
-    /// 结束回合按钮被点击时，转交给战斗管理器。
+    /// 给一个文字换字体。文字或字体为空时直接返回。
+    /// 参数 textComponent：要换字体的文字组件。
+    /// </summary>
+    void SetFont(Text textComponent)
+    {
+        if (textComponent == null || chineseFont == null)
+        {
+            return;
+        }
+
+        textComponent.font = chineseFont;
+    }
+
+    /// <summary>
+    /// 在 Canvas 下搭出底部一排：左边抽牌堆，中间手牌区，右边一列（上面结束回合，下面弃牌堆）。
+    /// 调用时机：Awake 时调用一次。
+    /// 没有参数，也没有返回值。副作用：生成一排物体，把结束回合按钮移进右边那一列，并记下抽牌堆和弃牌堆的文字。
+    /// 为什么不用场景里的容器：场景里的手牌容器挂在奖励面板下面，奖励面板平时隐藏，里面的按钮就一直看不见。
+    /// 为什么结束回合按钮放在弃牌堆上方：规则要求它在弃牌堆的正上方，所以放在同一列里，由布局组自动排列。
+    /// </summary>
+    void BuildBottomRow()
+    {
+        RectTransform bottomRow = CreateEmptyRect("BottomRow", transform, new Vector2(BottomRowWidth, BottomRowHeight));
+        bottomRow.anchorMin = new Vector2(0.5f, 0f);
+        bottomRow.anchorMax = new Vector2(0.5f, 0f);
+        bottomRow.pivot = new Vector2(0.5f, 0f);
+        bottomRow.anchoredPosition = new Vector2(0f, BottomRowBottomMargin);
+        AddRowLayout(bottomRow.gameObject, BottomRowSpacing);
+
+        // 左边：抽牌堆按钮。点开可以看里面每种牌各有几张。
+        drawPileButton = CreateButton(bottomRow, "抽牌堆", OnDrawPileClicked, PileButtonWidth, PileButtonHeight, out drawPileLabel);
+
+        // 中间：手牌区域。手牌按钮都生成在这里面，按手牌顺序从左到右排开。
+        handRow = CreateEmptyRect("HandRow", bottomRow, new Vector2(HandRowWidth, HandRowHeight));
+        AddRowLayout(handRow.gameObject, HandSpacing);
+
+        // 右边：一列。上面是结束回合按钮，下面是弃牌堆按钮。
+        RectTransform discardColumn = CreateEmptyRect("DiscardColumn", bottomRow, new Vector2(PileButtonWidth, BottomRowHeight));
+        VerticalLayoutGroup columnLayout = discardColumn.gameObject.AddComponent<VerticalLayoutGroup>();
+        columnLayout.spacing = ColumnSpacing;
+        columnLayout.childAlignment = TextAnchor.UpperCenter;
+        columnLayout.childControlWidth = false;
+        columnLayout.childControlHeight = false;
+        columnLayout.childForceExpandWidth = false;
+        columnLayout.childForceExpandHeight = false;
+
+        if (endTurnButton != null)
+        {
+            RectTransform endRect = endTurnButton.GetComponent<RectTransform>();
+            endTurnButton.transform.SetParent(discardColumn, false);
+            endRect.anchorMin = new Vector2(0.5f, 0.5f);
+            endRect.anchorMax = new Vector2(0.5f, 0.5f);
+            endRect.pivot = new Vector2(0.5f, 0.5f);
+            endRect.sizeDelta = new Vector2(PileButtonWidth, EndTurnButtonHeight);
+        }
+
+        discardPileButton = CreateButton(discardColumn, "弃牌堆", OnDiscardPileClicked, PileButtonWidth, PileButtonHeight, out discardPileLabel);
+    }
+
+    /// <summary>
+    /// 给一个物体加上横向布局组，让它的子物体从左到右排开。按钮的大小由代码指定，布局只负责排位置。
+    /// 调用时机：搭底部一排时，给每一行调用一次。
+    /// 参数 target：要加布局的物体。参数 spacing：子物体之间的间距，单位是像素。
+    /// 为什么关掉自动控制宽高：如果布局组改了按钮大小，按钮就会乱掉。
+    /// </summary>
+    void AddRowLayout(GameObject target, float spacing)
+    {
+        HorizontalLayoutGroup layout = target.AddComponent<HorizontalLayoutGroup>();
+        layout.spacing = spacing;
+        layout.childAlignment = TextAnchor.MiddleCenter;
+        layout.childControlWidth = false;
+        layout.childControlHeight = false;
+        layout.childForceExpandWidth = false;
+        layout.childForceExpandHeight = false;
+    }
+
+    /// <summary>
+    /// 生成一个只有尺寸、没有图形的空物体，用来当容器。
+    /// 调用时机：搭底部一排时调用。
+    /// 参数 objectName：物体名字。参数 parent：放在哪个物体下面。参数 size：宽和高。
+    /// 返回值：新物体的 RectTransform。
+    /// </summary>
+    RectTransform CreateEmptyRect(string objectName, Transform parent, Vector2 size)
+    {
+        GameObject rectObject = new GameObject(objectName, typeof(RectTransform));
+        rectObject.transform.SetParent(parent, false);
+
+        RectTransform rect = rectObject.GetComponent<RectTransform>();
+        rect.sizeDelta = size;
+        return rect;
+    }
+
+    /// <summary>
+    /// 结束回合按钮的文字和点击事件。文字用“结束回合”，点击交给 OnEndTurnClicked。
+    /// 调用时机：Awake 时调用一次。
+    /// 为什么在这里写文字：场景里的按钮文字是空的占位，没有这一步，玩家看不出它是干什么的。
     /// </summary>
     void BindEndTurnButton()
     {
@@ -141,72 +400,500 @@ public class BattleUITest : MonoBehaviour
             return;
         }
 
-        endTurnButton.onClick.AddListener(EndTurn);
-        WriteLabel(endTurnButton, "结束回合");
+        endTurnButton.onClick.AddListener(OnEndTurnClicked);
+
+        Text endTurnLabel = endTurnButton.GetComponentInChildren<Text>();
+        if (endTurnLabel != null)
+        {
+            endTurnLabel.text = "结束回合";
+            endTurnLabel.font = GetFontForText();
+        }
     }
 
     /// <summary>
-    /// 打出这个按钮对应的那张牌。
+    /// 生成点开牌堆时弹出的只读小页面。平时隐藏，点牌堆按钮时打开，点关闭时隐藏。
+    /// 调用时机：Awake 时调用一次。
+    /// 副作用：在 Canvas 下新增一层半透明背景、一个面板、一段文字和一个关闭按钮。
+    /// 为什么弹窗不能改牌：规则要求牌堆页面只读，玩家只能看，不能在这里出牌。
     /// </summary>
-    void PlayCardByIndex(int buttonIndex)
+    void CreatePilePopup()
     {
-        if (buttonIndex < 0 || buttonIndex >= cardsForButtons.Length)
+        pilePopupRoot = CreateStretchedPanel("PilePopup", transform, new Color(0f, 0f, 0f, 0.7f));
+
+        GameObject box = CreateCenteredPanel("PopupBox", pilePopupRoot.transform, new Color(0.12f, 0.14f, 0.2f, 1f), new Vector2(720f, 520f));
+
+        pilePopupText = CreateText(box.transform, "", PopupFontSize, TextAnchor.UpperLeft);
+        RectTransform textRect = pilePopupText.rectTransform;
+        textRect.anchorMin = Vector2.zero;
+        textRect.anchorMax = Vector2.one;
+        textRect.offsetMin = new Vector2(30f, 100f);
+        textRect.offsetMax = new Vector2(-30f, -30f);
+
+        pilePopupCloseButton = CreateButton(box.transform, "关闭", OnPopupCloseClicked, 160f, 60f, out _);
+        RectTransform closeRect = pilePopupCloseButton.GetComponent<RectTransform>();
+        closeRect.anchorMin = new Vector2(0.5f, 0f);
+        closeRect.anchorMax = new Vector2(0.5f, 0f);
+        closeRect.pivot = new Vector2(0.5f, 0f);
+        closeRect.anchoredPosition = new Vector2(0f, 20f);
+
+        pilePopupRoot.SetActive(false);
+    }
+
+    /// <summary>
+    /// 生成战斗失败时显示的整屏弹窗。默认隐藏，战斗失败时才由 ShowDefeatPopup 打开。
+    /// 调用时机：Awake 时调用一次，在牌堆弹窗之后创建，保证层级在它上面。
+    /// 副作用：在 Canvas 下新增一层不透明的深色背景、标题、正文和“返回主界面”按钮。
+    /// 为什么整屏不透明而不是半透明：失败后这一局已经结束，玩家只能选择返回主界面，不透明的面板能挡住后面的战斗界面，
+    /// 也能避免误点后面的按钮。而且失败界面做在同一个场景里，不用切场景，不会卡。
+    /// </summary>
+    void CreateDefeatPopup()
+    {
+        // 整屏不透明的深色面板。Image 默认会接收鼠标点击，所以它同时会挡住后面所有按钮的点击。
+        defeatPopupRoot = CreateStretchedPanel("DefeatPopup", transform, new Color(0.03f, 0.04f, 0.07f, 1f));
+        CreateResultPopupBackground(defeatPopupRoot);
+
+        // 标题：大字，偏红，放在屏幕中间偏上。
+        Text title = CreateText(defeatPopupRoot.transform, DefeatTitleText, DefeatTitleFontSize, TextAnchor.MiddleCenter);
+        RectTransform titleRect = title.rectTransform;
+        titleRect.anchorMin = new Vector2(0.5f, 0.5f);
+        titleRect.anchorMax = new Vector2(0.5f, 0.5f);
+        titleRect.pivot = new Vector2(0.5f, 0.5f);
+        titleRect.sizeDelta = new Vector2(1700f, 140f);
+        titleRect.anchoredPosition = new Vector2(0f, 190f);
+        title.color = new Color(1f, 0.35f, 0.35f, 1f);
+
+        // 正文：自动换行，居中，放在标题下面。
+        Text body = CreateText(defeatPopupRoot.transform, DefeatBodyText, DefeatBodyFontSize, TextAnchor.UpperCenter);
+        RectTransform bodyRect = body.rectTransform;
+        bodyRect.anchorMin = new Vector2(0.5f, 0.5f);
+        bodyRect.anchorMax = new Vector2(0.5f, 0.5f);
+        bodyRect.pivot = new Vector2(0.5f, 0.5f);
+        bodyRect.sizeDelta = new Vector2(1300f, 320f);
+        bodyRect.anchoredPosition = new Vector2(0f, -50f);
+        body.color = new Color(0.92f, 0.94f, 0.98f, 1f);
+
+        // 返回主界面按钮：放在正文下面。
+        Button backButton = CreateButton(defeatPopupRoot.transform, "返回主界面", OnReturnToMainMenuClicked, 340f, 90f, out Text backLabel);
+        RectTransform backRect = backButton.GetComponent<RectTransform>();
+        backRect.anchorMin = new Vector2(0.5f, 0.5f);
+        backRect.anchorMax = new Vector2(0.5f, 0.5f);
+        backRect.pivot = new Vector2(0.5f, 0.5f);
+        backRect.anchoredPosition = new Vector2(0f, -340f);
+
+        if (backLabel != null)
+        {
+            backLabel.fontSize = DefeatButtonFontSize;
+        }
+
+        defeatPopupRoot.SetActive(false);
+    }
+
+    /// <summary>
+    /// 显示战斗失败弹窗，并禁用所有战斗按钮。
+    /// 调用时机：每帧检查到 BattleManager 进入 BattleLose 状态后调用一次。
+    /// 副作用：关掉牌堆弹窗、禁用战斗按钮、把失败弹窗放到 Canvas 最上层并显示。
+    /// 为什么弹窗里的“返回主界面”按钮最后不受禁用影响：它在弹窗显示之后才启用，且不在 SetCombatButtonsInteractable 的范围内。
+    /// 为什么失败后还要清空：失败后规矩上这局已经结束，返回主菜单再点开始游戏会重新拿到 10 张基础牌，不能带着上一局的卡组。
+    /// </summary>
+    void ShowDefeatPopup()
+    {
+        ClearTargetSelection();
+
+        // 失败时如果牌堆弹窗还开着，先把它关掉，避免它盖在失败界面上。
+        if (pilePopupRoot != null)
+        {
+            pilePopupRoot.SetActive(false);
+        }
+
+        // 禁用所有战斗按钮，防止玩家在失败后还能点牌、点怪物、结束回合或看牌堆。
+        SetCombatButtonsInteractable(false);
+
+        // 放到 Canvas 最上层，确保盖住其他所有界面。
+        defeatPopupRoot.transform.SetAsLastSibling();
+        defeatPopupRoot.SetActive(true);
+
+        Debug.Log("战斗失败，显示失败界面。");
+    }
+
+    /// <summary>
+    /// 统一启用或禁用战斗中的按钮：手牌、抽牌堆、弃牌堆、结束回合、怪物头像和牌堆弹窗的关闭按钮。
+    /// 调用时机：显示失败弹窗或通关弹窗时传入 false。
+    /// 参数 interactable：true 表示可以点，false 表示禁用。
+    /// 为什么不用隐藏按钮：禁用后按钮变灰但仍然可见，玩家能明白战斗已经结束，不是界面坏了。
+    /// </summary>
+    void SetCombatButtonsInteractable(bool interactable)
+    {
+        foreach (Button handButton in handButtons)
+        {
+            if (handButton != null)
+            {
+                handButton.interactable = interactable;
+            }
+        }
+
+        if (drawPileButton != null)
+        {
+            drawPileButton.interactable = interactable;
+        }
+
+        if (discardPileButton != null)
+        {
+            discardPileButton.interactable = interactable;
+        }
+
+        if (endTurnButton != null)
+        {
+            endTurnButton.interactable = interactable;
+        }
+
+        if (pilePopupCloseButton != null)
+        {
+            pilePopupCloseButton.interactable = interactable;
+        }
+
+        // 怪物头像上的按钮在敌人区域里，它们也是按钮，同样要禁用。
+        if (enemyArea != null)
+        {
+            foreach (Button enemyButton in enemyArea.GetComponentsInChildren<Button>(true))
+            {
+                enemyButton.interactable = interactable;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 生成通关弹窗。默认隐藏，只有打完第三区域的大 Boss 才由 ShowVictoryPopup 打开。
+    /// 调用时机：Awake 时调用一次，在失败弹窗之后创建。
+    /// 副作用：在 Canvas 下新增一层不透明的深色背景、金色标题、正文和“返回主界面”按钮。
+    /// 为什么和失败弹窗一样做成场景内弹窗：不用切场景，避免卡顿；通关后玩家只能返回主界面，不透明面板能挡住后面的战斗界面。
+    /// </summary>
+    void CreateVictoryPopup()
+    {
+        victoryPopupRoot = CreateStretchedPanel("VictoryPopup", transform, new Color(0.02f, 0.05f, 0.06f, 1f));
+        CreateResultPopupBackground(victoryPopupRoot);
+
+        // 标题：大字，金色，放在屏幕中间偏上。
+        Text title = CreateText(victoryPopupRoot.transform, VictoryTitleText, VictoryTitleFontSize, TextAnchor.MiddleCenter);
+        RectTransform titleRect = title.rectTransform;
+        titleRect.anchorMin = new Vector2(0.5f, 0.5f);
+        titleRect.anchorMax = new Vector2(0.5f, 0.5f);
+        titleRect.pivot = new Vector2(0.5f, 0.5f);
+        titleRect.sizeDelta = new Vector2(1700f, 150f);
+        titleRect.anchoredPosition = new Vector2(0f, 210f);
+        title.color = new Color(1f, 0.82f, 0.25f, 1f);
+
+        // 正文：自动换行，居中，放在标题下面。
+        Text body = CreateText(victoryPopupRoot.transform, VictoryBodyText, VictoryBodyFontSize, TextAnchor.UpperCenter);
+        RectTransform bodyRect = body.rectTransform;
+        bodyRect.anchorMin = new Vector2(0.5f, 0.5f);
+        bodyRect.anchorMax = new Vector2(0.5f, 0.5f);
+        bodyRect.pivot = new Vector2(0.5f, 0.5f);
+        bodyRect.sizeDelta = new Vector2(1300f, 300f);
+        bodyRect.anchoredPosition = new Vector2(0f, -40f);
+        body.color = new Color(0.92f, 0.96f, 0.94f, 1f);
+
+        // 返回主界面按钮：放在正文下面。
+        Button backButton = CreateButton(victoryPopupRoot.transform, "返回主界面", OnReturnToMainMenuClicked, 340f, 90f, out Text backLabel);
+        RectTransform backRect = backButton.GetComponent<RectTransform>();
+        backRect.anchorMin = new Vector2(0.5f, 0.5f);
+        backRect.anchorMax = new Vector2(0.5f, 0.5f);
+        backRect.pivot = new Vector2(0.5f, 0.5f);
+        backRect.anchoredPosition = new Vector2(0f, -330f);
+
+        if (backLabel != null)
+        {
+            backLabel.fontSize = DefeatButtonFontSize;
+        }
+
+        victoryPopupRoot.SetActive(false);
+    }
+
+    /// <summary>
+    /// 显示通关弹窗，并禁用所有战斗按钮。
+    /// 调用时机：每帧检查到战斗胜利、且本场是第三区域大 Boss 战时调用一次。
+    /// 副作用：关掉牌堆弹窗、禁用战斗按钮、把通关弹窗放到 Canvas 最上层并显示。
+    /// </summary>
+    void ShowVictoryPopup()
+    {
+        ClearTargetSelection();
+
+        if (pilePopupRoot != null)
+        {
+            pilePopupRoot.SetActive(false);
+        }
+
+        SetCombatButtonsInteractable(false);
+
+        victoryPopupRoot.transform.SetAsLastSibling();
+        victoryPopupRoot.SetActive(true);
+
+        Debug.Log("战胜大 Boss，显示通关界面。");
+    }
+
+    /// <summary>
+    /// 玩家点失败或通关弹窗里的“返回主界面”。
+    /// 调用时机：失败弹窗或通关弹窗里的“返回主界面”按钮被点击时。
+    /// 副作用：清空本局的卡组、硬件和“是否大 Boss 战”标记（按规则，失败或通关后要清空，下次点开始游戏再放入 10 张基础牌），然后切回 MainMenu 场景。
+    /// 为什么先清空再切场景：GameManager 跨场景保留，如果不清空，新的一局会带着上一局的卡组。
+    /// </summary>
+    void OnReturnToMainMenuClicked()
+    {
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.ResetRun();
+        }
+
+        SceneManager.LoadScene(MainMenuSceneName);
+    }
+
+    /// <summary>
+    /// 手牌内容和上次生成时不一样，就销毁旧按钮，按现在的手牌重新生成。
+    /// 调用时机：每帧 Update 里调用。
+    /// 没有参数，也没有返回值。副作用：可能销毁并新建手牌按钮。
+    /// 为什么要比较内容：手牌不变时不重新生成，既省性能，也避免玩家刚点的按钮突然消失。
+    /// </summary>
+    void RebuildHandIfChanged()
+    {
+        if (IsSameAsLastBuiltHand())
         {
             return;
         }
 
-        CardData card = cardsForButtons[buttonIndex];
+        foreach (Button oldButton in handButtons)
+        {
+            if (oldButton != null)
+            {
+                Destroy(oldButton.gameObject);
+            }
+        }
+        handButtons.Clear();
+
+        for (int handIndex = 0; handIndex < battleManager.hand.Count; handIndex++)
+        {
+            CardData card = battleManager.hand[handIndex];
+
+            // 循环变量每次都会变，所以先把当前序号复制到一个新变量里，按钮的点击回调才会记住自己对应的那一张。
+            int capturedIndex = handIndex;
+
+            Button cardButton = CreateButton(handRow, BuildCardLabel(card), () => OnHandCardClicked(capturedIndex), HandButtonWidth, HandButtonHeight, out _);
+            handButtons.Add(cardButton);
+        }
+
+        lastBuiltHand.Clear();
+        lastBuiltHand.AddRange(battleManager.hand);
+    }
+
+    /// <summary>
+    /// 判断现在的手牌和上次生成按钮时是不是一模一样（张数相同，每个位置上的牌也相同）。
+    /// 调用时机：RebuildHandIfChanged 每帧检查一次。
+    /// 返回值：一样返回 true，有任何不同返回 false。
+    /// </summary>
+    bool IsSameAsLastBuiltHand()
+    {
+        if (lastBuiltHand.Count != battleManager.hand.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < lastBuiltHand.Count; i++)
+        {
+            if (lastBuiltHand[i] != battleManager.hand[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// 拼出手牌按钮上显示的文字：卡名加两种消耗。
+    /// 调用时机：生成手牌按钮时调用。
+    /// 参数 card：要显示的卡。返回值：按钮上的文字。
+    /// </summary>
+    string BuildCardLabel(CardData card)
+    {
         if (card == null)
         {
-            Debug.Log("这个按钮没有对应的卡牌。");
+            return "空牌";
+        }
+
+        return card.cardName + "\n算力 " + card.computeCost + "  带宽 " + card.bandwidthCost;
+    }
+
+    /// <summary>
+    /// 玩家点了某张手牌按钮，把这张牌交给 BattleManager 打出。
+    /// 调用时机：手牌按钮被点击时，由按钮事件调用。
+    /// 参数 handIndex：按钮在手牌里的位置。越界时直接返回，不做任何事。
+    /// 为什么只传下标：BattleManager 会自己检查资源和阶段，界面只负责把玩家的意图传过去。
+    /// </summary>
+    void OnHandCardClicked(int handIndex)
+    {
+        if (handIndex < 0 || handIndex >= battleManager.hand.Count)
+        {
             return;
         }
 
-        battleManager.TryPlayCard(card);
+        CardData card = battleManager.hand[handIndex];
+        if (card == null)
+        {
+            return;
+        }
+
+        // 需要单体目标的卡：先点卡，再点目标怪物。点同一张卡再点一次，或者点空白处，都会取消选择。
+        if (card.targetType == CardTargetType.SingleEnemy)
+        {
+            if (pendingTargetHandIndex == handIndex)
+            {
+                ClearTargetSelection();
+                Debug.Log("取消选择目标。");
+            }
+            else
+            {
+                pendingTargetHandIndex = handIndex;
+                selectedTarget = null;
+                Debug.Log("已选择【" + card.cardName + "】，请点击一个怪物作为目标。");
+            }
+            return;
+        }
+
+        // 不需要目标的卡和全体卡：直接打出。
+        ClearTargetSelection();
+        battleManager.TryPlayCard(card, null);
     }
 
     /// <summary>
-    /// 通知战斗管理器结束玩家回合。
+    /// 清空“正在选目标”的状态。出牌成功、取消选择、点空白处时都会调用。
+    /// 调用时机：选完目标、点空白处、或者出了别的牌时调用。
     /// </summary>
-    void EndTurn()
+    void ClearTargetSelection()
     {
-        battleManager.EndPlayerTurn();
+        pendingTargetHandIndex = -1;
+        selectedTarget = null;
     }
 
     /// <summary>
-    /// 把玩家生命、护盾、算力、带宽和敌人生命写进对应的 Text。
+    /// 点空白处时取消正在选的目标。
+    /// 调用时机：鼠标左键按下时。先判断是否点在 UI 上，没点 UI 才算点空白处。
+    /// 为什么写在 Update 里：没有单独的“点击空白处”组件，每帧检查一次鼠标最简单。
     /// </summary>
-    void RefreshStatusText()
+    void HandleCancelClick()
     {
-        WriteText(playerHealthText, "生命：" + player.CurrentHealth + " / " + player.MaxHealth + "    护盾：" + player.CurrentShield);
-        WriteText(playerComputeText, "算力：" + player.CurrentCompute + " / " + player.MaxCompute);
-        WriteText(playerBandwidthText, "带宽：" + player.CurrentBandwidth + " / " + player.MaxBandwidth);
-        WriteText(enemyHealthText, "敌人生命：" + enemy.CurrentHealth + " / " + enemy.MaxHealth + "    护盾：" + enemy.CurrentShield);
+        if (pendingTargetHandIndex < 0)
+        {
+            return;
+        }
+
+        if (Input.GetMouseButtonDown(0) && !IsPointerOverUi())
+        {
+            ClearTargetSelection();
+            Debug.Log("点空白处，取消选择目标。");
+        }
     }
 
     /// <summary>
-    /// 按钮上写卡名和两种消耗。牌不在手里，或还没轮到玩家出牌时，按钮变灰。
+    /// 判断鼠标是不是正停在某个 UI 元素上。
+    /// 调用时机：HandleCancelClick 里判断点击是否落在空白处。
+    /// 返回值：停在 UI 上返回 true，空白处返回 false。
     /// </summary>
-    void RefreshCardButtons()
+    bool IsPointerOverUi()
+    {
+        return UnityEngine.EventSystems.EventSystem.current != null
+            && UnityEngine.EventSystems.EventSystem.current.IsPointerOverGameObject();
+    }
+
+    /// <summary>
+    /// 玩家点了某个怪物，把它设成当前单体目标。
+    /// 调用时机：怪物区域里每个怪物的按钮被点击时调用。
+    /// 参数 enemy：被点击的怪物。
+    /// 为什么没有在选目标时也能点：这样玩家可以先点怪物、再点卡，两种顺序都行，不会让玩家觉得按钮坏了。
+    /// </summary>
+    void OnEnemyClicked(EnemyStatus enemy)
+    {
+        if (pendingTargetHandIndex >= 0 && pendingTargetHandIndex < battleManager.hand.Count)
+        {
+            CardData card = battleManager.hand[pendingTargetHandIndex];
+
+            // 资源不够时不让打出，也不清掉选择，让玩家看到提示后可以换一张牌。
+            if (card != null
+                && (player.CurrentCompute < card.computeCost || player.CurrentBandwidth < card.bandwidthCost))
+            {
+                Debug.Log("资源不足，打不出【" + card.cardName + "】。");
+                return;
+            }
+
+            ClearTargetSelection();
+            battleManager.TryPlayCard(card, enemy);
+            return;
+        }
+
+        // 还没选卡时点怪物：只是选中它作为高亮目标，不会出牌。
+        selectedTarget = enemy;
+    }
+
+    /// <summary>
+    /// 刷新每张手牌按钮能不能点。只有出牌阶段、并且资源够，按钮才亮着，否则变灰。
+    /// 调用时机：每帧 Update 里调用。
+    /// 为什么资源不够也变灰：提前告诉玩家这张牌现在打不出去，比点了再弹提示更直观。
+    /// 注意：这里的判断只是为了显示，真正能不能打出，仍然由 BattleManager.TryPlayCard 最终决定。
+    /// </summary>
+    void RefreshHandButtons()
     {
         bool playerCanPlay = battleManager.currentState == BattleState.PlayerTurn;
 
-        for (int i = 0; i < cardButtons.Length; i++)
+        if (pendingTargetHandIndex >= battleManager.hand.Count)
         {
-            Button button = cardButtons[i];
-            if (button == null)
+            pendingTargetHandIndex = -1;
+        }
+
+        for (int i = 0; i < handButtons.Count; i++)
+        {
+            if (handButtons[i] == null || i >= battleManager.hand.Count)
             {
                 continue;
             }
 
-            CardData card = i < cardsForButtons.Length ? cardsForButtons[i] : null;
-            bool cardIsInHand = card != null && battleManager.hand.Contains(card);
-            button.interactable = playerCanPlay && cardIsInHand;
+            CardData card = battleManager.hand[i];
+            bool hasEnoughResources = card != null
+                && player.CurrentCompute >= card.computeCost
+                && player.CurrentBandwidth >= card.bandwidthCost;
+
+            handButtons[i].interactable = playerCanPlay && hasEnoughResources;
+
+            // 正在选目标的卡保持高亮，方便玩家知道现在是在等自己点怪物。
+            Image buttonImage = handButtons[i].GetComponent<Image>();
+            if (buttonImage != null)
+            {
+                bool isPendingTarget = i == pendingTargetHandIndex;
+                buttonImage.color = isPendingTarget
+                    ? new Color(0.75f, 0.6f, 0.15f, 1f)
+                    : new Color(0.16f, 0.32f, 0.45f, 1f);
+            }
         }
     }
 
     /// <summary>
-    /// 只有玩家出牌阶段可以结束回合。
+    /// 刷新抽牌堆和弃牌堆按钮上显示的张数。
+    /// 调用时机：每帧 Update 里调用。
+    /// 为什么每帧刷新：抽牌和弃牌会不断改变张数，每帧刷新最省事，也不会漏掉变化。
+    /// </summary>
+    void RefreshPileLabels()
+    {
+        if (drawPileLabel != null)
+        {
+            drawPileLabel.text = "抽牌堆\n" + battleManager.drawPile.Count + " 张";
+        }
+
+        if (discardPileLabel != null)
+        {
+            discardPileLabel.text = "弃牌堆\n" + battleManager.discardPile.Count + " 张";
+        }
+    }
+
+    /// <summary>
+    /// 结束回合按钮只在出牌阶段可以点，其他阶段变灰。
+    /// 调用时机：每帧 Update 里调用。
+    /// 为什么要在界面上挡住：BattleManager 里也会检查阶段，这里挡住只是让玩家一眼看出现在不能结束回合。
     /// </summary>
     void RefreshEndTurnButton()
     {
@@ -219,83 +906,812 @@ public class BattleUITest : MonoBehaviour
     }
 
     /// <summary>
-    /// 把一张牌的名字和消耗写到按钮里的文字上。没有牌就标明空卡槽。
+    /// 刷新屏幕上所有的数值文字：玩家的生命、算力、带宽、buff，怪物列表，召唤物列表。
+    /// 调用时机：每帧 Update 里调用。
+    /// 没有参数，也没有返回值。副作用：修改各个 Text 的内容。
     /// </summary>
-    void WriteCardOnButton(Button button, CardData card)
+    void RefreshStatusText()
     {
-        if (card == null)
+        if (playerHealthText != null)
         {
-            WriteLabel(button, "空卡槽");
-            return;
+            playerHealthText.text = "生命：" + player.CurrentHealth + " / " + player.MaxHealth + "    护盾：" + player.CurrentShield;
         }
 
-        string label = card.cardName + "\n算力 " + card.computeCost + "  带宽 " + card.bandwidthCost;
-        WriteLabel(button, label);
+        if (playerComputeText != null)
+        {
+            playerComputeText.text = "算力：" + player.CurrentCompute + " / " + player.MaxCompute;
+        }
+
+        if (playerBandwidthText != null)
+        {
+            playerBandwidthText.text = "带宽：" + player.CurrentBandwidth + " / " + player.MaxBandwidth;
+        }
+
+        if (buffText != null)
+        {
+            buffText.text = "buff：" + BuildBuffText(player.buffs);
+        }
+
+        // 旧界面的旧怪物文字已经不再使用，这个旧文字对象在场景里如果还激活，会挡住新界面，所以把它隐藏掉。
+        // 注意：每次刷新都设一次，因为场景加载时它可能是激活的。
+        if (enemyHealthText != null && enemyHealthText.gameObject.activeSelf)
+        {
+            enemyHealthText.gameObject.SetActive(false);
+        }
+
+        // 怪物区域的文字由 RefreshEnemyArea 负责，这里不再往旧字段里写。
+        if (summonText != null)
+        {
+            summonText.text = BuildSummonLines();
+        }
     }
 
     /// <summary>
-    /// 按钮底下那行字是子物体上的 Text，不是 Button 自己身上的组件。
+    /// 拼出所有怪物的显示文字，每个怪物占一行。
+    /// 调用时机：RefreshStatusText 里调用。
+    /// 返回值：多行文字。没有怪物时返回提示。
+    /// 为什么保留这个方法：旧的怪物文字已经不用了，但它调用的意图名称工具函数还可能被其他地方引用。
     /// </summary>
-    void WriteLabel(Button button, string label)
+    string BuildEnemyLines()
     {
-        Text buttonText = button.GetComponentInChildren<Text>();
-        WriteText(buttonText, label);
-    }
-
-    /// <summary>
-    /// 文字组件有可能没拖，所以先判断再赋值。
-    /// </summary>
-    void WriteText(Text textComponent, string content)
-    {
-        if (textComponent == null)
+        if (battleManager.enemies.Count == 0)
         {
-            return;
+            return "没有怪物";
         }
 
-        textComponent.text = content;
-    }
-
-    /// <summary>
-    /// 把中文字体赋给状态文字和所有按钮文字。没指定字体就跳过。
-    /// </summary>
-    void ApplyChineseFont()
-    {
-        if (chineseFont == null)
+        List<string> lines = new List<string>();
+        for (int i = 0; i < battleManager.enemies.Count; i++)
         {
-            return;
-        }
-
-        SetFont(playerHealthText);
-        SetFont(playerComputeText);
-        SetFont(playerBandwidthText);
-        SetFont(enemyHealthText);
-
-        for (int i = 0; i < cardButtons.Length; i++)
-        {
-            if (cardButtons[i] == null)
+            EnemyStatus enemy = battleManager.enemies[i];
+            if (enemy == null)
             {
                 continue;
             }
 
-            SetFont(cardButtons[i].GetComponentInChildren<Text>());
+            string line = "怪物 " + (i + 1) + "：生命 " + enemy.CurrentHealth + " / " + enemy.MaxHealth
+                + "    护盾 " + enemy.CurrentShield
+                + "    意图：" + BuildEnemyIntentNames(enemy);
+
+            if (enemy.buffs.Count > 0)
+            {
+                line += "    buff：" + BuildBuffText(enemy.buffs);
+            }
+
+            lines.Add(line);
         }
 
-        if (endTurnButton != null)
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// 拼出召唤物列表的显示文字。每个召唤物占一行，显示攻击、生命和剩余行动次数。
+    /// 调用时机：RefreshStatusText 里调用。
+    /// 返回值：多行文字。没有召唤物时显示“无”。
+    /// </summary>
+    string BuildSummonLines()
+    {
+        if (battleManager.summons.Count == 0)
         {
-            SetFont(endTurnButton.GetComponentInChildren<Text>());
+            return "召唤物：无";
+        }
+
+        List<string> lines = new List<string> { "召唤物：" };
+        for (int i = 0; i < battleManager.summons.Count; i++)
+        {
+            SummonUnit unit = battleManager.summons[i];
+            lines.Add((i + 1) + ". " + unit.name + "  攻 " + unit.attack + "  血 " + unit.health + "  剩余行动 " + unit.actionsLeft);
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// 拼出一组 buff 的显示文字，例如“毒 3，强化 1（剩 2 回合）”。
+    /// 调用时机：显示玩家或怪物的 buff 时调用。
+    /// 参数 buffs：要显示的 buff 列表。返回值：文字。没有 buff 时返回“无”。
+    /// 为什么持续时间为 -1 时不显示：-1 表示不按时间消失，比如毒，显示“剩 -1 回合”会让人困惑。
+    /// </summary>
+    string BuildBuffText(List<BuffEntry> buffs)
+    {
+        if (buffs == null || buffs.Count == 0)
+        {
+            return "无";
+        }
+
+        List<string> parts = new List<string>();
+        foreach (BuffEntry buff in buffs)
+        {
+            string part = GetBuffName(buff.type) + " " + buff.stacks;
+            if (buff.remainingTurns >= 0)
+            {
+                part += "（剩 " + buff.remainingTurns + " 回合）";
+            }
+
+            parts.Add(part);
+        }
+
+        return string.Join("，", parts);
+    }
+
+    /// <summary>
+    /// 把一个怪物的所有意图拼成文字，例如“攻击、防御”。
+    /// 调用时机：BuildEnemyLines 里调用。
+    /// 参数 enemy：要显示的怪物。返回值：用顿号隔开的意图名称。
+    /// </summary>
+    string BuildEnemyIntentNames(EnemyStatus enemy)
+    {
+        List<string> names = new List<string>();
+        foreach (EnemyIntent intent in enemy.intentsThisTurn)
+        {
+            names.Add(GetIntentName(intent));
+        }
+
+        return names.Count > 0 ? string.Join("、", names) : "无";
+    }
+
+    /// <summary>
+    /// 把怪物的意图类型翻译成中文，方便临时用文字显示。
+    /// 参数 intent：意图类型。返回值：中文名字。
+    /// </summary>
+    string GetIntentName(EnemyIntent intent)
+    {
+        switch (intent)
+        {
+            case EnemyIntent.Attack:
+                return "攻击";
+            case EnemyIntent.Defend:
+                return "防御";
+            case EnemyIntent.Buff:
+                return "强化";
+            default:
+                return "未知";
         }
     }
 
     /// <summary>
-    /// 给一个文字组件换上中文字体。
+    /// 把 buff 的种类翻译成中文。
+    /// 参数 type：buff 种类。返回值：中文名字。
     /// </summary>
-    void SetFont(Text textComponent)
+    string GetBuffName(BuffType type)
     {
-        if (textComponent == null)
+        switch (type)
+        {
+            case BuffType.Poison:
+                return "毒";
+            case BuffType.Strength:
+                return "强化";
+            default:
+                return "未知";
+        }
+    }
+
+    /// <summary>
+    /// 在 Canvas 中部创建怪物区域的根物体。怪物数量会变，所以每个怪物的小面板在 RefreshEnemyArea 里动态生成。
+    /// 调用时机：Awake 时调用一次。
+    /// 为什么放在屏幕中部偏上：规则要求怪物头像在场景中间，上方是意图，下方是血量和护盾，再下一行是 buff。
+    /// </summary>
+    void CreateEnemyArea()
+    {
+        enemyArea = CreateEmptyRect("EnemyArea", transform, new Vector2(EnemyAreaWidth, EnemyAreaHeight));
+
+        // 锚点在屏幕顶部中间，向下偏移一段距离。这样在 1920x1080 下稳定居中偏上，不和底部一排重叠。
+        enemyArea.anchorMin = new Vector2(0.5f, 1f);
+        enemyArea.anchorMax = new Vector2(0.5f, 1f);
+        enemyArea.pivot = new Vector2(0.5f, 1f);
+        enemyArea.anchoredPosition = new Vector2(0f, EnemyAreaTopOffset);
+    }
+
+    /// <summary>
+    /// 刷新怪物区域。数量少了就销毁多余的，少了就补上，每个怪物的小面板上更新意图、头像颜色、血量和 buff。
+    /// 调用时机：每帧 Update 里调用。
+    /// 为什么每帧都刷新：意图、血量、护盾、buff 随时会变，每帧刷新最稳妥。
+    /// </summary>
+    void RefreshEnemyArea()
+    {
+        if (enemyArea == null)
         {
             return;
         }
 
-        textComponent.font = chineseFont;
+        int enemyCount = battleManager.enemies.Count;
+        int slotCount = enemyArea.childCount;
+
+        // 怪物被移除后，把多余的小面板销毁。从后往前删，下标不会乱。
+        for (int i = slotCount - 1; i >= enemyCount; i--)
+        {
+            Destroy(enemyArea.GetChild(i).gameObject);
+        }
+
+        // 怪物多了就补上小面板；已有的小面板只更新内容，不重建。
+        for (int i = 0; i < enemyCount; i++)
+        {
+            EnemyStatus enemy = battleManager.enemies[i];
+            if (enemy == null)
+            {
+                continue;
+            }
+
+            RectTransform slot = i < enemyArea.childCount
+                ? enemyArea.GetChild(i) as RectTransform
+                : CreateEnemySlot(i);
+
+            RefreshEnemySlot(slot, enemy, i);
+        }
+
+        // 统一重新排位置：不管几个怪物，都横着居中排列。
+        LayoutEnemySlots(enemyCount);
+    }
+
+    /// <summary>
+    /// 生成一个怪物小面板，里面从上到下是：意图图标行、头像、血量护盾文字、buff 文字。
+    /// 调用时机：怪物数量比现有小面板多时，由 RefreshEnemyArea 调用。
+    /// 参数 slotIndex：这是第几个怪物（从 0 开始），用来给物体起名字。
+    /// 返回值：小面板的 RectTransform。
+    /// </summary>
+    RectTransform CreateEnemySlot(int slotIndex)
+    {
+        RectTransform slot = CreateEmptyRect("EnemySlot" + (slotIndex + 1), enemyArea, new Vector2(EnemySlotWidth, EnemyAreaHeight));
+
+        // 每个小面板的锚点在怪物区域的底部中间，位置由 LayoutEnemySlots 统一设置。
+        slot.anchorMin = new Vector2(0.5f, 0f);
+        slot.anchorMax = new Vector2(0.5f, 0f);
+        slot.pivot = new Vector2(0.5f, 0f);
+
+        // 意图图标行：在头像上方，最多两个图标，横向居中。用一个横向布局组自动排列。
+        RectTransform intentRow = CreateEmptyRect("IntentRow", slot, new Vector2(EnemySlotWidth, EnemyIntentSize + 10f));
+        intentRow.anchorMin = new Vector2(0.5f, 0f);
+        intentRow.anchorMax = new Vector2(0.5f, 0f);
+        intentRow.pivot = new Vector2(0.5f, 0f);
+        intentRow.anchoredPosition = new Vector2(0f, 262f);
+        AddRowLayout(intentRow.gameObject, EnemyIntentSpacing);
+
+        // 头像：一个红色方块，正式美术做好后换成图片。点击它可以选中这个怪物当目标。
+        GameObject avatarObject = new GameObject("Avatar", typeof(RectTransform), typeof(Image), typeof(Button));
+        avatarObject.transform.SetParent(slot, false);
+        RectTransform avatarRect = avatarObject.GetComponent<RectTransform>();
+        avatarRect.anchorMin = new Vector2(0.5f, 0f);
+        avatarRect.anchorMax = new Vector2(0.5f, 0f);
+        avatarRect.pivot = new Vector2(0.5f, 0f);
+        avatarRect.sizeDelta = new Vector2(EnemyAvatarSize, EnemyAvatarSize);
+        avatarRect.anchoredPosition = new Vector2(0f, 100f);
+
+        Image avatarImage = avatarObject.GetComponent<Image>();
+        avatarImage.color = EnemyAvatarColor;
+
+        Button avatarButton = avatarObject.GetComponent<Button>();
+        avatarButton.targetGraphic = avatarImage;
+
+        // 点击事件不在这里绑定，而是每次刷新时按当前怪物重新绑定，避免怪物死亡、列表错位后点错目标。
+
+        // 血量护盾文字：在头像下方。
+        Text healthText = CreateFloatingText("EnemyHealth", Vector2.zero, new Vector2(0.5f, 0f),
+            Vector2.zero, new Vector2(EnemySlotWidth, EnemyInfoHeight), TextAnchor.MiddleCenter);
+        healthText.transform.SetParent(slot, false);
+        RectTransform healthRect = healthText.rectTransform;
+        healthRect.anchorMin = new Vector2(0.5f, 0f);
+        healthRect.anchorMax = new Vector2(0.5f, 0f);
+        healthRect.pivot = new Vector2(0.5f, 0f);
+        healthRect.anchoredPosition = new Vector2(0f, 58f);
+        healthRect.sizeDelta = new Vector2(EnemySlotWidth, EnemyInfoHeight);
+        healthText.fontSize = EnemyTextFontSize;
+
+        // buff 文字：在血量护盾的下一行。
+        Text buffLine = CreateFloatingText("EnemyBuffs", Vector2.zero, new Vector2(0.5f, 0f),
+            Vector2.zero, new Vector2(EnemySlotWidth, EnemyInfoHeight), TextAnchor.MiddleCenter);
+        buffLine.transform.SetParent(slot, false);
+        RectTransform buffRect = buffLine.rectTransform;
+        buffRect.anchorMin = new Vector2(0.5f, 0f);
+        buffRect.anchorMax = new Vector2(0.5f, 0f);
+        buffRect.pivot = new Vector2(0.5f, 0f);
+        buffRect.anchoredPosition = new Vector2(0f, 22f);
+        buffRect.sizeDelta = new Vector2(EnemySlotWidth, EnemyInfoHeight);
+        buffLine.fontSize = 20;
+
+        return slot;
+    }
+
+    /// <summary>
+    /// 更新一个怪物小面板的内容：意图图标、头像颜色（选中高亮）、血量护盾和 buff 文字。
+    /// 调用时机：每帧刷新敌人区域时调用。
+    /// 参数 slot：小面板。参数 enemy：这个面板显示的怪物。参数 slotIndex：第几个怪物。
+    /// </summary>
+    void RefreshEnemySlot(RectTransform slot, EnemyStatus enemy, int slotIndex)
+    {
+        if (slot == null)
+        {
+            return;
+        }
+
+        // 意图图标行：先清掉旧的图标，再按当前意图重新生成。最多两个，同种意图已由 BattleManager 合并。
+        Transform intentRow = slot.Find("IntentRow");
+        if (intentRow != null)
+        {
+            // 数量少就不重建，避免每帧销毁再创建。只有当意图数量变了才重建。
+            int wantedCount = Mathf.Min(2, enemy.intentsThisTurn.Count);
+            if (intentRow.childCount != wantedCount)
+            {
+                for (int i = intentRow.childCount - 1; i >= 0; i--)
+                {
+                    Destroy(intentRow.GetChild(i).gameObject);
+                }
+
+                for (int i = 0; i < wantedCount; i++)
+                {
+                    CreateIntentIcon(intentRow, enemy.intentsThisTurn[i]);
+                }
+            }
+            else
+            {
+                // 数量没变，但意图类型可能变了：逐个更新图标的外观（颜色/图片和文字）。
+                // 只改颜色不改文字的话，防御图标会一直是蓝底“攻”字。
+                for (int i = 0; i < wantedCount; i++)
+                {
+                    EnemyIntent currentIntent = enemy.intentsThisTurn[i];
+                    Transform iconTransform = intentRow.GetChild(i);
+
+                    Image icon = iconTransform.GetComponent<Image>();
+                    Text label = iconTransform.GetComponentInChildren<Text>();
+                    ApplyIntentIconVisual(icon, label, currentIntent);
+                }
+            }
+        }
+
+        // 头像颜色：被选中时高亮，其他时候用普通色。同时按当前怪物重新绑定点击事件，
+        // 这样怪物死亡、列表前移后，这个槽位对应的怪物变了也不会点错目标。
+        Transform avatar = slot.Find("Avatar");
+        if (avatar != null)
+        {
+            Image avatarImage = avatar.GetComponent<Image>();
+            if (avatarImage != null)
+            {
+                avatarImage.color = selectedTarget == enemy ? EnemyAvatarHighlightColor : EnemyAvatarColor;
+            }
+
+            Button avatarButton = avatar.GetComponent<Button>();
+            if (avatarButton != null)
+            {
+                avatarButton.onClick.RemoveAllListeners();
+                EnemyStatus capturedEnemy = enemy;
+                avatarButton.onClick.AddListener(() => OnEnemyClicked(capturedEnemy));
+            }
+        }
+
+        // 血量护盾文字。
+        Transform health = slot.Find("EnemyHealth");
+        if (health != null)
+        {
+            Text healthText = health.GetComponent<Text>();
+            if (healthText != null)
+            {
+                healthText.text = "生命 " + enemy.CurrentHealth + " / " + enemy.MaxHealth + "\n护盾 " + enemy.CurrentShield;
+            }
+        }
+
+        // buff 文字。没有 buff 时显示一个短横线，让面板高度稳定。
+        Transform buffs = slot.Find("EnemyBuffs");
+        if (buffs != null)
+        {
+            Text buffText = buffs.GetComponent<Text>();
+            if (buffText != null)
+            {
+                buffText.text = enemy.buffs.Count > 0 ? "buff：" + BuildBuffText(enemy.buffs) : "";
+            }
+        }
+    }
+
+    /// <summary>
+    /// 在意图图标行里生成一个意图图标。图标是一个有颜色的小方块，以后有美术时换成图片。
+    /// 调用时机：RefreshEnemySlot 里，意图数量变化时调用。
+    /// 参数 parent：图标放在哪个物体下面。参数 intent：意图类型，决定颜色和文字。
+    /// </summary>
+    void CreateIntentIcon(Transform parent, EnemyIntent intent)
+    {
+        GameObject iconObject = new GameObject("IntentIcon_" + intent, typeof(RectTransform), typeof(Image));
+        iconObject.transform.SetParent(parent, false);
+
+        RectTransform rect = iconObject.GetComponent<RectTransform>();
+        rect.sizeDelta = new Vector2(EnemyIntentSize, EnemyIntentSize);
+
+        Image image = iconObject.GetComponent<Image>();
+        ApplyIntentIconVisual(image, null, intent);
+
+        // 占位文字：有美术图片时不显示，没有图片时在方块中间写一个字，方便测试阶段辨认。
+        Text label = CreateText(iconObject.transform, "", 20, TextAnchor.MiddleCenter);
+        StretchInside(label.rectTransform);
+        label.color = Color.black;
+        ApplyIntentIconVisual(image, label, intent);
+    }
+
+    /// <summary>
+    /// 按意图类型给图标设置外观：有美术图片就显示图片并清空占位文字；没有图片就显示彩色方块加占位字。
+    /// 调用时机：生成图标、以及每帧刷新图标类型变化时都会调用。
+    /// 参数 iconImage：图标的图片组件。参数 label：图标上的占位文字，可以为 null。参数 intent：意图类型。
+    /// 为什么把图片设为可选：测试阶段没有美术资源，用颜色和文字代替；以后导入图片后只要在 Inspector 里拖进去就行。
+    /// </summary>
+    void ApplyIntentIconVisual(Image iconImage, Text label, EnemyIntent intent)
+    {
+        Sprite sprite = GetIntentSprite(intent);
+
+        if (iconImage != null)
+        {
+            iconImage.sprite = sprite;
+            iconImage.preserveAspect = sprite != null;
+            iconImage.color = sprite != null ? Color.white : GetIntentColor(intent);
+        }
+
+        if (label != null)
+        {
+            label.text = sprite != null ? "" : GetIntentShortName(intent);
+        }
+    }
+
+    /// <summary>
+    /// 返回某种意图对应的美术图片。没有拖入图片时返回 null。
+    /// 调用时机：ApplyIntentIconVisual 里调用。
+    /// 参数 intent：意图类型。返回值：拖入的 Sprite，没有则为 null。
+    /// </summary>
+    Sprite GetIntentSprite(EnemyIntent intent)
+    {
+        switch (intent)
+        {
+            case EnemyIntent.Attack:
+                return attackIntentSprite;
+            case EnemyIntent.Defend:
+                return defendIntentSprite;
+            case EnemyIntent.Buff:
+                return buffIntentSprite;
+            default:
+                return unknownIntentSprite;
+        }
+    }
+
+    /// <summary>
+    /// 按怪物数量把小面板横着居中排开。
+    /// 调用时机：RefreshEnemyArea 的最后调用。
+    /// 参数 enemyCount：当前怪物数量。最多三个。
+    /// 为什么手动算位置而不用布局组：数量变少时要保证仍然居中，手动算总宽和起点更直观。
+    /// </summary>
+    void LayoutEnemySlots(int enemyCount)
+    {
+        if (enemyCount == 0)
+        {
+            return;
+        }
+
+        float step = EnemySlotWidth + EnemySlotSpacing;
+        float totalWidth = enemyCount * EnemySlotWidth + (enemyCount - 1) * EnemySlotSpacing;
+        float startX = -totalWidth / 2f + EnemySlotWidth / 2f;
+
+        for (int i = 0; i < enemyCount && i < enemyArea.childCount; i++)
+        {
+            RectTransform slot = enemyArea.GetChild(i) as RectTransform;
+            if (slot == null)
+            {
+                continue;
+            }
+
+            slot.anchoredPosition = new Vector2(startX + i * step, 0f);
+        }
+    }
+
+    /// <summary>
+    /// 返回意图对应的图标颜色。攻击红、防御蓝、强化黄，未知灰。
+    /// 参数 intent：意图类型。返回值：颜色。
+    /// 为什么用颜色区分：规则要求意图用图标表示、不显示数值，颜色是最直观的区分方式。
+    /// </summary>
+    Color GetIntentColor(EnemyIntent intent)
+    {
+        switch (intent)
+        {
+            case EnemyIntent.Attack:
+                return AttackIconColor;
+            case EnemyIntent.Defend:
+                return DefendIconColor;
+            case EnemyIntent.Buff:
+                return BuffIconColor;
+            default:
+                return UnknownIconColor;
+        }
+    }
+
+    /// <summary>
+    /// 返回意图图标上的一个短字。攻击“攻”、防御“防”、强化“强”、未知“？”。
+    /// 参数 intent：意图类型。返回值：一个汉字或问号。
+    /// </summary>
+    string GetIntentShortName(EnemyIntent intent)
+    {
+        switch (intent)
+        {
+            case EnemyIntent.Attack:
+                return "攻";
+            case EnemyIntent.Defend:
+                return "防";
+            case EnemyIntent.Buff:
+                return "强";
+            default:
+                return "?";
+        }
+    }
+
+    /// <summary>
+    /// 点“抽牌堆”按钮，弹出抽牌堆的内容页面。
+    /// 调用时机：抽牌堆按钮被点击时，由按钮事件调用。
+    /// 没有参数，也没有返回值。副作用：打开弹窗。
+    /// </summary>
+    void OnDrawPileClicked()
+    {
+        ShowPile("抽牌堆", battleManager.drawPile);
+    }
+
+    /// <summary>
+    /// 点“弃牌堆”按钮，弹出弃牌堆的内容页面。
+    /// 调用时机：弃牌堆按钮被点击时，由按钮事件调用。
+    /// 没有参数，也没有返回值。副作用：打开弹窗。
+    /// </summary>
+    void OnDiscardPileClicked()
+    {
+        ShowPile("弃牌堆", battleManager.discardPile);
+    }
+
+    /// <summary>
+    /// 打开一个牌堆的弹窗，列出里面每种卡各有几张。
+    /// 调用时机：点了抽牌堆或弃牌堆按钮后调用。
+    /// 参数 title：弹窗标题，例如“抽牌堆”。参数 cards：要显示的牌堆。
+    /// 副作用：弹窗显示出来。
+    /// 为什么只按种类计数、不显示顺序：抽牌堆的顺序等于之后会抽到什么，显示出来会让玩家提前知道，所以只显示数量。
+    /// </summary>
+    void ShowPile(string title, List<CardData> cards)
+    {
+        pilePopupText.text = title + "（共 " + cards.Count + " 张）\n\n" + BuildGroupedNames(cards);
+        pilePopupRoot.SetActive(true);
+    }
+
+    /// <summary>
+    /// 把一组卡按名字归类，每种卡一行，后面跟着张数。
+    /// 调用时机：ShowPile 里调用。
+    /// 参数 cards：要归类的卡。返回值：多行文字。没有卡时返回“（空）”。
+    /// 为什么按名字归类：同名的卡在界面上只需要看到数量，不需要一张张列出来。
+    /// </summary>
+    string BuildGroupedNames(List<CardData> cards)
+    {
+        if (cards.Count == 0)
+        {
+            return "（空）";
+        }
+
+        List<string> names = new List<string>();
+        Dictionary<string, int> counts = new Dictionary<string, int>();
+
+        foreach (CardData card in cards)
+        {
+            if (card == null)
+            {
+                continue;
+            }
+
+            string name = card.cardName;
+            if (!counts.ContainsKey(name))
+            {
+                counts[name] = 0;
+                names.Add(name);
+            }
+
+            counts[name]++;
+        }
+
+        List<string> lines = new List<string>();
+        foreach (string name in names)
+        {
+            lines.Add(name + " × " + counts[name]);
+        }
+
+        return string.Join("\n", lines);
+    }
+
+    /// <summary>
+    /// 关闭牌堆弹窗。
+    /// 调用时机：点弹窗里的“关闭”按钮时，由按钮事件调用。
+    /// 没有参数，也没有返回值。副作用：弹窗隐藏。
+    /// </summary>
+    void OnPopupCloseClicked()
+    {
+        pilePopupRoot.SetActive(false);
+    }
+
+    /// <summary>
+    /// 点“结束回合”按钮，把结束回合的请求交给 BattleManager。
+    /// 调用时机：结束回合按钮被点击时，由按钮事件调用。
+    /// 没有参数，也没有返回值。副作用：BattleManager 会进行回合结束的流程。
+    /// 为什么只做转交：是否能结束、结束后怎么走，都由 BattleManager 决定，界面不替它做判断。
+    /// </summary>
+    void OnEndTurnClicked()
+    {
+        battleManager.EndPlayerTurn();
+    }
+
+    /// <summary>
+    /// 生成一个按钮：背景、点击事件和中间的文字都在这里一次做好。
+    /// 调用时机：生成手牌按钮、牌堆按钮和弹窗按钮时调用。
+    /// 参数 parent：按钮放在哪个物体下面。参数 label：按钮上的文字。参数 onClick：点击后要做的事。
+    /// 参数 width、height：按钮的宽和高。参数 labelText：输出参数，返回按钮上文字的组件，方便之后修改文字。
+    /// 返回值：生成好的按钮。
+    /// </summary>
+    Button CreateButton(Transform parent, string label, UnityAction onClick, float width, float height, out Text labelText)
+    {
+        GameObject buttonObject = new GameObject("Button", typeof(RectTransform), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(parent, false);
+
+        RectTransform rect = buttonObject.GetComponent<RectTransform>();
+        rect.sizeDelta = new Vector2(width, height);
+
+        Image image = buttonObject.GetComponent<Image>();
+        image.color = new Color(0.16f, 0.32f, 0.45f, 1f);
+
+        Button button = buttonObject.GetComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(onClick);
+
+        labelText = CreateText(buttonObject.transform, label, 22, TextAnchor.MiddleCenter);
+        StretchInside(labelText.rectTransform);
+
+        return button;
+    }
+
+    /// <summary>
+    /// 生成一段文字。字体用 chineseFont，没有就用 Unity 自带字体（中文可能显示不出来）。
+    /// 调用时机：生成按钮文字和弹窗文字时调用。
+    /// 参数 parent：文字放在哪个物体下面。参数 content：文字内容。参数 fontSize：字号。参数 alignment：对齐方式。
+    /// 返回值：生成好的文字组件。
+    /// </summary>
+    Text CreateText(Transform parent, string content, int fontSize, TextAnchor alignment)
+    {
+        GameObject textObject = new GameObject("Text", typeof(RectTransform));
+        textObject.transform.SetParent(parent, false);
+
+        Text text = textObject.AddComponent<Text>();
+        text.font = GetFontForText();
+        text.text = content;
+        text.fontSize = fontSize;
+        text.alignment = alignment;
+        text.color = Color.white;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+
+        return text;
+    }
+
+    /// <summary>
+    /// 生成一段直接放在 Canvas 上、位置由参数决定的文字，用来补齐场景里没有的数值文字。
+    /// 调用时机：CreateMissingStatusTexts 里调用。
+    /// 参数 objectName：物体名字。参数 anchor、pivot：锚点和中心点。参数 anchoredPosition：位置。参数 size：宽和高。参数 alignment：对齐方式。
+    /// 返回值：生成好的文字组件。
+    /// </summary>
+    Text CreateFloatingText(string objectName, Vector2 anchor, Vector2 pivot, Vector2 anchoredPosition, Vector2 size, TextAnchor alignment)
+    {
+        GameObject textObject = new GameObject(objectName, typeof(RectTransform));
+        textObject.transform.SetParent(transform, false);
+
+        RectTransform rect = textObject.GetComponent<RectTransform>();
+        rect.anchorMin = anchor;
+        rect.anchorMax = anchor;
+        rect.pivot = pivot;
+        rect.anchoredPosition = anchoredPosition;
+        rect.sizeDelta = size;
+
+        Text text = textObject.AddComponent<Text>();
+        text.font = GetFontForText();
+        text.text = "";
+        text.fontSize = 22;
+        text.alignment = alignment;
+        text.color = Color.white;
+        text.horizontalOverflow = HorizontalWrapMode.Wrap;
+        text.verticalOverflow = VerticalWrapMode.Overflow;
+
+        return text;
+    }
+
+    /// <summary>
+    /// 决定运行时生成的文字用哪个字体。优先用拖进来的中文字体，没有才用 Unity 自带字体。
+    /// 调用时机：CreateText 和 BindEndTurnButton 里调用。
+    /// 返回值：字体。
+    /// </summary>
+    Font GetFontForText()
+    {
+        if (chineseFont != null)
+        {
+            return chineseFont;
+        }
+
+        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+    }
+
+    /// <summary>
+    /// 生成一个铺满父物体的半透明面板，用作背景或弹窗底色。
+    /// 调用时机：生成弹窗根物体时调用。
+    /// 参数 objectName：物体名字。参数 parent：放在哪个物体下面。参数 color：颜色。
+    /// 返回值：生成好的面板物体。
+    /// </summary>
+    GameObject CreateStretchedPanel(string objectName, Transform parent, Color color)
+    {
+        GameObject panel = new GameObject(objectName, typeof(RectTransform), typeof(Image));
+        panel.transform.SetParent(parent, false);
+
+        RectTransform rect = panel.GetComponent<RectTransform>();
+        StretchInside(rect);
+
+        panel.GetComponent<Image>().color = color;
+        return panel;
+    }
+
+    /// <summary>
+    /// 给失败或通关弹窗铺一层背景图：有拖入背景图就铺满整屏并在上面盖一层半透明暗色，没有图片时什么都不做（沿用弹窗自身的深色底）。
+    /// 无论是否拖入背景图都会铺满；如果 resultPopupBackground 有值，就在深色底上再加一张全屏背景图和一层半透明暗色遮罩（两者都不接收点击），没值时就只是原本的纯深色底。
+    /// 调用时机：CreateDefeatPopup 和 CreateVictoryPopup 刚开始时各调用一次。
+    /// 参数 popupRoot：弹窗的根物体。图片和遮罩会被放在它的最前面，这样它们排在标题和按钮的下面（先画的在底层）。
+    /// 为什么要在图上盖一层暗色：背景图可能很亮或者细节很多，不压暗的话文字会看不清。
+    /// </summary>
+    void CreateResultPopupBackground(GameObject popupRoot)
+    {
+        if (resultPopupBackground == null)
+        {
+            return;
+        }
+
+        // 背景图：铺满弹窗，铺满整个屏幕，不保持比例拉伸也能铺满，避免两侧留黑边。
+        GameObject imageObject = new GameObject("BackgroundImage", typeof(RectTransform), typeof(Image));
+        imageObject.transform.SetParent(popupRoot.transform, false);
+        StretchInside(imageObject.GetComponent<RectTransform>());
+
+        Image backgroundImage = imageObject.GetComponent<Image>();
+        backgroundImage.sprite = resultPopupBackground;
+        backgroundImage.preserveAspect = false;
+        backgroundImage.color = Color.white;
+        // 背景图不接收点击，避免干扰弹窗里按钮的点击；真正拦截点击的是弹窗自身那块不透明底色。
+        backgroundImage.raycastTarget = false;
+
+        // 暗色遮罩：盖在背景图上面、标题和按钮下面。alpha 0.55 既能看到图，也能看清字。
+        GameObject overlayObject = new GameObject("BackgroundOverlay", typeof(RectTransform), typeof(Image));
+        overlayObject.transform.SetParent(popupRoot.transform, false);
+        StretchInside(overlayObject.GetComponent<RectTransform>());
+
+        Image overlayImage = overlayObject.GetComponent<Image>();
+        overlayImage.color = new Color(0.02f, 0.03f, 0.06f, 0.55f);
+        overlayImage.raycastTarget = false;
+    }
+
+    /// <summary>
+    /// 生成一个放在父物体正中间、大小固定的面板，用作弹窗的主体。
+    /// 调用时机：生成弹窗主体时调用。
+    /// 参数 objectName：物体名字。参数 parent：放在哪个物体下面。参数 color：颜色。参数 size：宽和高。
+    /// 返回值：生成好的面板物体。
+    /// </summary>
+    GameObject CreateCenteredPanel(string objectName, Transform parent, Color color, Vector2 size)
+    {
+        GameObject panel = new GameObject(objectName, typeof(RectTransform), typeof(Image));
+        panel.transform.SetParent(parent, false);
+
+        RectTransform rect = panel.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 0.5f);
+        rect.anchorMax = new Vector2(0.5f, 0.5f);
+        rect.pivot = new Vector2(0.5f, 0.5f);
+        rect.sizeDelta = size;
+        rect.anchoredPosition = Vector2.zero;
+
+        panel.GetComponent<Image>().color = color;
+        return panel;
+    }
+
+    /// <summary>
+    /// 让一个 RectTransform 铺满父物体，四边都不留空隙。
+    /// 调用时机：生成需要铺满的物体时调用。
+    /// 参数 rect：要设置的 RectTransform。
+    /// 为什么要这样设：按钮的文字要铺满按钮，点击区域和文字位置才会一起对齐。
+    /// </summary>
+    void StretchInside(RectTransform rect)
+    {
+        rect.anchorMin = Vector2.zero;
+        rect.anchorMax = Vector2.one;
+        rect.offsetMin = Vector2.zero;
+        rect.offsetMax = Vector2.zero;
     }
 }
