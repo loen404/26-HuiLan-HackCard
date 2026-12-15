@@ -197,11 +197,10 @@ public static class MapSceneBuilder
         backgroundImage.color = new Color(0.1f, 0.1f, 0.12f, 0.85f);
 
         // Viewport：只显示自己范围内的内容，超出部分由 RectMask2D 裁掉。
-        // 右边留出滚动条的宽度，所以 offsetMax 的 x 是负数。
+        // 现在滚动条已经隐藏，不再给右侧留滚动条的位置，所以 Viewport 直接铺满 Scroll View。
         GameObject viewportObject = CreateUiObject("Viewport", scrollViewObject.transform);
         RectTransform viewportRect = viewportObject.GetComponent<RectTransform>();
         StretchToParent(viewportRect);
-        viewportRect.offsetMax = new Vector2(-ScrollBarWidth, 0f);
         viewportObject.AddComponent<RectMask2D>();
 
         // Content：所有节点按钮的父物体。宽度和 Viewport 相同，高度由 ContentSizeFitter 自动撑开。
@@ -231,7 +230,8 @@ public static class MapSceneBuilder
         ContentSizeFitter sizeFitter = contentObject.AddComponent<ContentSizeFitter>();
         sizeFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        // 右侧竖向滚动条的外框，贴在 Scroll View 的右边缘。
+        // 滚动条已经关闭：这个物体仍然创建，但默认隐藏，也不绑定给 ScrollRect。
+        // 保留物体是为了以后如果想恢复滚动条，只需要把 ScrollRect.verticalScrollbar 重新指过来即可。
         GameObject scrollBarObject = CreateUiObject("Scrollbar Vertical", scrollViewObject.transform);
         RectTransform scrollBarRect = scrollBarObject.GetComponent<RectTransform>();
         scrollBarRect.anchorMin = new Vector2(1f, 0f);
@@ -258,14 +258,20 @@ public static class MapSceneBuilder
         scrollBar.targetGraphic = handleImage;
         scrollBar.handleRect = handleRect;
 
+        // 隐藏滚动条物体，界面里只看得到地图按钮，观感更干净。
+        scrollBarObject.SetActive(false);
+
         // ScrollRect 把上面的各部分连在一起。水平滚动关掉，只允许上下滚动。
+        // 滚轮灵敏度默认 1 太小，调到 35 后鼠标滚一格能移动约 35 像素，滚动才明显。
         ScrollRect scrollRect = scrollViewObject.AddComponent<ScrollRect>();
         scrollRect.horizontal = false;
         scrollRect.vertical = true;
         scrollRect.viewport = viewportRect;
         scrollRect.content = contentRect;
         scrollRect.movementType = ScrollRect.MovementType.Clamped; // 滚到头就停，不回弹
-        scrollRect.verticalScrollbar = scrollBar;
+        scrollRect.scrollSensitivity = 35f;
+        // 不绑定 verticalScrollbar，滑块已经关闭，滚动交给鼠标滚轮和拖动内容。
+        scrollRect.verticalScrollbar = null;
         scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
 
         return scrollRect;

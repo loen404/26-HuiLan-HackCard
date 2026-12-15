@@ -32,6 +32,10 @@ public class MapUIController : MonoBehaviour
     // 同一层左右两个节点之间的水平间距，单位是像素。
     private const float LaneSpacing = 16f;
 
+    // 鼠标滚轮滚动地图的灵敏度。Unity 默认是 1，滚一格只移动 1 像素，看起来像滚不动；
+    // 调到 35 左右后，Windows 每格滚轮（约 ±1）能移动约 35 像素，滑动手感比较自然。
+    private const float WheelScrollSensitivity = 35f;
+
     [Header("界面引用")]
 
     [Tooltip("节点按钮的 Prefab。根物体上要有 Button 和 Image，子物体上要有一个 Text。")]
@@ -98,7 +102,49 @@ public class MapUIController : MonoBehaviour
         // 第一次进地图时在这里生成；从战斗场景胜利回来时，GameManager 里已经有地图，这里不会重新随机。
         mapGenerator.EnsureMapGenerated();
 
+        // 先调整滚动区域的滚轮灵敏度和滚动条，再生成按钮，保证一进地图鼠标滚轮就能顺畅上下滑动。
+        ConfigureMapScrollRect();
+
         RebuildMapButtons();
+    }
+
+    /// <summary>
+    /// 配置地图滚动区域：提高滚轮灵敏度、隐藏右侧滚动条、收回原本给滚动条预留的右侧空白。
+    /// 调用时机：Start 里、生成节点按钮之前调用一次。
+    /// 没有参数，也没有返回值。副作用：修改 mapScrollRect 的滚动参数、隐藏它的竖向滚动条物体、把 Viewport 拉回铺满 Scroll View。
+    /// 为什么代码里还要设置一遍，明明场景里已经改过：
+    /// 如果以后有人用旧场景或重新搭界面时忘了改，这里做兜底，保证鼠标滚轮始终能滑动；
+    /// 隐藏滚动条后不再保留滑块，观感更干净，滚动完全由鼠标滚轮或拖动内容控制。
+    /// </summary>
+    void ConfigureMapScrollRect()
+    {
+        if (mapScrollRect == null)
+        {
+            return;
+        }
+
+        // 只允许上下滚动，并把滚轮灵敏度调到合适值。
+        mapScrollRect.vertical = true;
+        mapScrollRect.horizontal = false;
+        mapScrollRect.scrollSensitivity = WheelScrollSensitivity;
+
+        // 把 ScrollRect 绑定的竖向滚动条解绑并隐藏，玩家看不到滑块，也不会被它占位置。
+        if (mapScrollRect.verticalScrollbar != null)
+        {
+            mapScrollRect.verticalScrollbar.gameObject.SetActive(false);
+            mapScrollRect.verticalScrollbar = null;
+        }
+
+        // Viewport 原本为了给右侧滚动条让位，左边偏移了 -10、宽度减了 -20，导致内容整体偏窄。
+        // 滚动条隐藏后把留白收回来，让 Viewport 铺满整个 Scroll View 的宽度。
+        RectTransform viewportRect = mapScrollRect.viewport;
+        if (viewportRect != null)
+        {
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+        }
     }
 
     /// <summary>

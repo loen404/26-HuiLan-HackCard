@@ -215,7 +215,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!114 &576874608
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -472,8 +472,8 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0, y: 0}
   m_AnchorMax: {x: 1, y: 1}
-  m_AnchoredPosition: {x: -10, y: 0}
-  m_SizeDelta: {x: -20, y: 0}
+  m_AnchoredPosition: {x: 0, y: 0}
+  m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &1252047136
 MonoBehaviour:
@@ -619,24 +619,48 @@ MonoBehaviour:
   sector1Settings:
     nodeCount: 7
     safeOpeningNodeCount: 3
-    battleWeight: 60
+    battleWeight: 55
     eliteWeight: 10
-    eventWeight: 20
+    eventWeight: 25
     restWeight: 10
+    minRestCount: 1
+    maxRestCount: 1
+    minEliteCount: 1
+    maxEliteCount: 2
+    minBattleCount: 0
+    minEventCount: 0
+    guaranteedRestMinFloor: 0
+    guaranteedRestMaxFloor: 0
   sector2Settings:
     nodeCount: 9
     safeOpeningNodeCount: 1
-    battleWeight: 50
+    battleWeight: 45
     eliteWeight: 20
     eventWeight: 20
-    restWeight: 10
+    restWeight: 15
+    minRestCount: 2
+    maxRestCount: 3
+    minEliteCount: 2
+    maxEliteCount: 5
+    minBattleCount: 0
+    minEventCount: 0
+    guaranteedRestMinFloor: 0
+    guaranteedRestMaxFloor: 0
   sector3Settings:
     nodeCount: 10
     safeOpeningNodeCount: 1
     battleWeight: 40
-    eliteWeight: 30
+    eliteWeight: 25
     eventWeight: 20
-    restWeight: 10
+    restWeight: 15
+    minRestCount: 2
+    maxRestCount: 3
+    minEliteCount: 3
+    maxEliteCount: 6
+    minBattleCount: 0
+    minEventCount: 0
+    guaranteedRestMinFloor: 6
+    guaranteedRestMaxFloor: 9
 --- !u!4 &1808822085
 Transform:
   m_ObjectHideFlags: 0
@@ -929,10 +953,10 @@ MonoBehaviour:
   m_Elasticity: 0.1
   m_Inertia: 1
   m_DecelerationRate: 0.135
-  m_ScrollSensitivity: 1
+  m_ScrollSensitivity: 35
   m_Viewport: {fileID: 1252047135}
   m_HorizontalScrollbar: {fileID: 0}
-  m_VerticalScrollbar: {fileID: 576874608}
+  m_VerticalScrollbar: {fileID: 0}
   m_HorizontalScrollbarVisibility: 0
   m_VerticalScrollbarVisibility: 0
   m_HorizontalScrollbarSpacing: 0
