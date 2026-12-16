@@ -249,7 +249,7 @@ MonoBehaviour:
       m_Calls: []
   m_FontData:
     m_Font: {fileID: 12800000, guid: 5b94606235244d14b87fe03b7d11c200, type: 3}
-    m_FontSize: 14
+    m_FontSize: 26
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
@@ -260,7 +260,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u6D4B\u8BD5\u5361\u724CB"
+  m_Text: "\u6D4B\u8BD5\u7A0B\u5E8FB"
 --- !u!222 &99343946
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -327,7 +327,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 5b94606235244d14b87fe03b7d11c200, type: 3}
     m_FontSize: 14
     m_FontStyle: 0
     m_BestFit: 0
@@ -465,7 +465,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 300, y: -200}
-  m_SizeDelta: {x: 250, y: 400}
+  m_SizeDelta: {x: 250, y: 375}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &279354088
 MonoBehaviour:
@@ -619,7 +619,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.392}
+  m_Color: {r: 0.08, g: 0.1, b: 0.16, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -935,7 +935,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 0.392}
+  m_Color: {r: 0.08, g: 0.1, b: 0.16, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -1019,7 +1019,7 @@ MonoBehaviour:
       m_Calls: []
   m_FontData:
     m_Font: {fileID: 12800000, guid: 5b94606235244d14b87fe03b7d11c200, type: 3}
-    m_FontSize: 14
+    m_FontSize: 26
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
@@ -1030,7 +1030,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u6D4B\u8BD5\u5361\u724CC"
+  m_Text: "\u6D4B\u8BD5\u7A0B\u5E8FC"
 --- !u!222 &673573074
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -1157,7 +1157,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 5b94606235244d14b87fe03b7d11c200, type: 3}
     m_FontSize: 28
     m_FontStyle: 0
     m_BestFit: 0
@@ -1234,7 +1234,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 900, y: -200}
-  m_SizeDelta: {x: 250, y: 400}
+  m_SizeDelta: {x: 250, y: 375}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &773382249
 MonoBehaviour:
@@ -1349,7 +1349,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Credits: 0
   Deck: []
+  programPool:
+  - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
+  - {fileID: 11400000, guid: 326c3e3e5aa83014e962597bfa7a1924, type: 2}
+  - {fileID: 11400000, guid: b7c1e2f3a4d54e6f8a9b0c1d2e3f4a5b, type: 2}
+  - {fileID: 11400000, guid: c8d2f3a4b5e64f7a9b0c1d2e3f4a5b6c, type: 2}
+  - {fileID: 11400000, guid: 64af7a2f2cac7b04f823ef1d8c38a74c, type: 2}
+  - {fileID: 11400000, guid: 23083f67ac615ca49830af6ef9d9342a, type: 2}
   Hardwares:
+  - {fileID: 11400000, guid: 7d3a9e4b1c2f4a8e9b6d5c3f2a1e8b7c, type: 2}
+  equipmentPool:
   - {fileID: 11400000, guid: 7d3a9e4b1c2f4a8e9b6d5c3f2a1e8b7c, type: 2}
   startingDeck: []
   currentBattleIsFinalBoss: 0
@@ -1461,6 +1470,10 @@ PrefabInstance:
     - target: {fileID: 2082595527933675460, guid: b35c7574533d68748940cd8ea7c49e2d, type: 3}
       propertyPath: m_Name
       value: TopBar
+      objectReference: {fileID: 0}
+    - target: {fileID: 692684500843638756, guid: b35c7574533d68748940cd8ea7c49e2d, type: 3}
+      propertyPath: showHealth
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8277182769478514439, guid: b35c7574533d68748940cd8ea7c49e2d, type: 3}
       propertyPath: m_Pivot.x
@@ -1595,7 +1608,31 @@ MonoBehaviour:
   MaxHealth: 20
   CurrentHealth: 20
   CurrentShield: 0
-  patternCycle: []
+  patternCycle:
+  - actions:
+    - intent: 0
+      amount: 6
+      hitCount: 1
+      buffType: 1
+      buffTarget: 0
+      durationTurns: -1
+      specialId: 
+  - actions:
+    - intent: 0
+      amount: 12
+      hitCount: 1
+      buffType: 1
+      buffTarget: 0
+      durationTurns: -1
+      specialId: 
+  - actions:
+    - intent: 0
+      amount: 22
+      hitCount: 1
+      buffType: 1
+      buffTarget: 0
+      durationTurns: -1
+      specialId: 
   intentsThisTurn: 
   cycleIndex: 0
 --- !u!4 &894913884
@@ -1652,7 +1689,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 5b94606235244d14b87fe03b7d11c200, type: 3}
     m_FontSize: 28
     m_FontStyle: 0
     m_BestFit: 0
@@ -1989,7 +2026,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 5b94606235244d14b87fe03b7d11c200, type: 3}
     m_FontSize: 28
     m_FontStyle: 0
     m_BestFit: 0
@@ -2547,7 +2584,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &1941142340
 RectTransform:
   m_ObjectHideFlags: 0
@@ -2643,18 +2680,27 @@ MonoBehaviour:
   CurrentShield: 0
   patternCycle:
   - actions:
-    - intent: 2
-      amount: 1
+    - intent: 0
+      amount: 2
+      hitCount: 3
+      buffType: 1
+      buffTarget: 0
+      durationTurns: -1
+      specialId: 
+  - actions:
+    - intent: 1
+      amount: 6
       hitCount: 1
       buffType: 1
       buffTarget: 0
-      durationTurns: 3
+      durationTurns: -1
       specialId: 
-    - intent: 2
-      amount: 3
+  - actions:
+    - intent: 1
+      amount: 12
       hitCount: 1
-      buffType: 0
-      buffTarget: 1
+      buffType: 1
+      buffTarget: 0
       durationTurns: -1
       specialId: 
   intentsThisTurn: 
@@ -2713,7 +2759,7 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   m_FontData:
-    m_Font: {fileID: 10102, guid: 0000000000000000e000000000000000, type: 0}
+    m_Font: {fileID: 12800000, guid: 5b94606235244d14b87fe03b7d11c200, type: 3}
     m_FontSize: 28
     m_FontStyle: 0
     m_BestFit: 0
@@ -2812,7 +2858,7 @@ MonoBehaviour:
       m_Calls: []
   m_FontData:
     m_Font: {fileID: 12800000, guid: 5b94606235244d14b87fe03b7d11c200, type: 3}
-    m_FontSize: 14
+    m_FontSize: 26
     m_FontStyle: 0
     m_BestFit: 0
     m_MinSize: 10
@@ -2823,7 +2869,7 @@ MonoBehaviour:
     m_HorizontalOverflow: 0
     m_VerticalOverflow: 0
     m_LineSpacing: 1
-  m_Text: "\u6D4B\u8BD5\u5361\u724CA"
+  m_Text: "\u6D4B\u8BD5\u7A0B\u5E8FA"
 --- !u!222 &2043954790
 CanvasRenderer:
   m_ObjectHideFlags: 0
@@ -2990,7 +3036,7 @@ RectTransform:
   m_AnchorMin: {x: 0, y: 1}
   m_AnchorMax: {x: 0, y: 1}
   m_AnchoredPosition: {x: 600, y: -200}
-  m_SizeDelta: {x: 250, y: 400}
+  m_SizeDelta: {x: 250, y: 375}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!114 &2117122812
 MonoBehaviour:

@@ -5,7 +5,7 @@ alwaysApply: true
 
 # 赛博黑客卡牌肉鸽
 
-写任何玩法代码前先对照本设定。英文方法名和变量名要通俗；注释必须是详细中文。数值基准没有新说明时不得改掉。警戒值的具体加减数额尚未确定，先留出数据，不要擅自填死。
+写任何玩法代码前先对照本设定。英文方法名和变量名要通俗；注释必须是详细中文。数值基准没有新说明时不得改掉。警戒值的具体加减数额见下方“事件与经济的已定数值”章节，高警戒的具体影响尚未确定，先留出数据，不要擅自填死。
 
 ## 核心循环
 
@@ -21,13 +21,15 @@ alwaysApply: true
 
 ## 警戒值
 
-Threat 是 0 到 100 的全局数值。它跟地图行为有关，不跟打出卡牌挂钩。提升既带来风险也带来收益。具体数值未定。
+Threat 是 0 到 100 的全局数值。它跟地图行为有关，不跟打出卡牌挂钩。提升既带来风险也带来收益。具体加减数值见下方“事件与经济的已定数值 → 警戒值”一节；高警戒的收益与风险尚未设计（第 11 步）。
 
 ## 世界观命名提醒（必须遵守）
 
 本作是赛博网络（黑客入侵数据防火墙）世界观，所有玩家可见的卡名、buff 名、硬件名、节点名、事件文本、界面提示词都应尽量带有网络/程序/安全/数据等赛博感，避免现实里的生物、医学、奇幻或古代词汇（例如“毒”“投毒”“中毒”“魔法”等）。
 
 - 玩家可见的“毒”buff 名称已改为“蠕虫”（内部枚举 `BuffType.Poison` 和效果类型 `CardEffectType.Poison` 暂保持英文不变，只改显示文字；规则里的“毒”指的就是这个蠕虫机制）。
+- 玩家可见文字把“卡牌”统一称为“程序”，“卡组”统一称为“程序库”；战斗里的牌堆改称：“抽牌堆”→“待抽程序堆”，“弃牌堆”→“弃置程序堆”，“手牌”→“活动程序”。品质在玩家界面显示为“低级程序 / 中级程序 / 高级程序”，分别对应内部品质白卡（Common）、蓝卡（Rare）、金卡（Legendary）；内部枚举不改名。代码变量名、注释、Tooltip 和与设计者讨论时仍可以用“卡牌/白卡/蓝卡/金卡/手牌”等设计用语，但修改任何玩家可见文案时要注意统一成“程序/程序库/待抽程序堆/弃置程序堆/活动程序”等新叫法。
+- **剧情口吻与数值不重复显示（2026-12-17 设计者确认）**：除战斗界面外，所有界面都**不要**再显示生命、警戒值、信用点数值（共享顶栏已有，战斗界面因为自己显示血量和数值所以隐藏顶栏血量/不显示顶栏）。非战斗界面的所有玩家可见文本都要按剧情写：主角是黑客、正在入侵数据防火墙，用主角/旁白口吻，不要用对游戏玩家的口吻。需要向玩家解释效果/数值的地方，放在行为文字后面的小括号里，例如“更换跳板节点（警戒 -15）”。
 - 每当设计者提出新的名称、卡名、buff 名、装备名或文案时，如果发现不太符合赛博网络世界观，要及时、简短地提醒设计者并给出 1~2 个更贴合世界观的替选名；不要擅自改名，等设计者确认后再改。
 
 ## 战斗
@@ -48,7 +50,7 @@ Threat 是 0 到 100 的全局数值。它跟地图行为有关，不跟打出�
 - 先手默认是玩家。某个效果让怪物先动时，先结算这个效果，再轮到怪物。
 - 怪物血量归零立即移除，不再行动，也不能被选为目标。全部怪物死亡算胜利，玩家死亡算失败，立即结束。
 - 怪物意图每个怪物最多两个图标，同类行动合并成一个图标。未知意图 EnemyIntent.Unknown 的具体效果按 specialId 分派，界面显示问号，不显示数字。
-- 意图图标分级（同一意图按数值分档，图标要有细微差别，不显示数字）：攻击分三级——低（1~9 伤害）、中（10~19 伤害）、高（20 及以上伤害）；防御分两级——低（1~9）、高（10 及以上）；强化（Buff）分两种——怪物对自己施放的正面强化、怪物对玩家施放的负面削弱，后者只锁定玩家，不会对召唤物施放。
+- 意图图标分级（同一意图按数值分档，图标要有细微差别，不显示数字）：攻击分三级——低（1~9 伤害）、中（10~19 伤害）、高（20 及以上伤害）；防御分两级——低（1~9）、高（10 及以上）；强化（Buff）分两种——怪物对自己施放的正面强化、怪物对玩家施放的负面削弱，后者只锁定玩家，不会对召唤物施放。多段攻击的意图图标按“其中一段的伤害”分档，并用“×段数”角标标出攻击段数（例如 ×3），不显示伤害数字。
 - 召唤物：最多 3 个，超出时顶掉最早召唤的那个。被召唤的当回合结束时就会行动。每次攻击都打当前最左边还活着的敌人。被怪物攻击时先打最早召唤的，溢出的伤害不转给下一个召唤物，也不转给玩家。
 - 出牌方式：先点卡，再点目标。
 - 背包在任何时候都只读，显示卡组和硬件。
@@ -58,6 +60,92 @@ Threat 是 0 到 100 的全局数值。它跟地图行为有关，不跟打出�
 - 休息界面：现实场景，画面是一台电脑桌面（剧情上黑客暂时退出入侵、休息一下）。
 - 商店界面：黑客在线上黑市购买物品。
 - 背景图共 8 张：地图、主菜单、战斗小怪、战斗精英怪、战斗第一/二区域 Boss、战斗最终 Boss、休息（电脑桌面）、商店（线上黑市）。
+
+## 事件分级设定（已确认，2026-12-16）
+
+事件节点内部分为三档（**仅供开发分类，不在界面上显示给玩家**，地图和事件面板仍统一叫“未知事件”）：
+
+- 普通事件 / 高风险事件 / 高收益事件。
+- 事件节点内部三档概率：
+  - 第一区域：普通 80% / 高风险 10% / 高收益 10%；**第一区域第 1 层的事件节点强制为普通事件**。
+  - 第二区域：普通 60% / 高风险 20% / 高收益 20%。
+  - 第三区域：普通 50% / 高风险 25% / 高收益 25%。
+- 事件层级**在地图生成时**就随机好并写进 `MapNode`（`eventTier` 字段），进入事件时直接读取节点上记好的层级，不在进入事件时再次随机，保证暂时退出再继续游戏时内容不刷新。
+- 非事件节点的 `eventTier` 不参与逻辑（使用默认值即可）。
+
+## 事件与经济的已定数值（2026-12-17 设计者确认）
+
+### 信用点与价格
+- 战斗胜利信用点：普通战斗 18~28（期望 23）、精英战斗 40~60（期望 50）、一区/二区 Boss 80~110（期望 90）。第三区域最终 Boss 打完直接通关，没有奖励面板，也没有信用点/程序/硬件奖励。
+- 程序价格：低级程序 60、中级程序 120、高级程序 180。
+- 硬件价格范围 60~160（普通 60~90、强力 100~130、顶级 140~160）。
+- 商店删牌服务：第一次 60 信用点，之后每删一次 +20，每次进商店单独重新计算（下次进商店又从 60 开始）。
+- 生命换算基准：1 点生命 ≈ 6 信用点；休息区回血约 5/点；事件里“扣血换钱”约 8/点，避免刷钱套利。
+- 一局总购买力约 600 信用点（按“常规局 = 精英 2~3 次”估算：普通战斗约 10 场、精英约 2.7 场、两个 Boss 共 180、事件净收入约 60）。大部分钱预期花在删基础程序上。
+- 高级程序定位：单卡即强、不依赖配合的即战力，不一定是牌组核心；中级程序偏组合件/双词条；低级程序是基础数值。
+
+### 战斗胜利奖励系统（2026-12-17 设计者确认）
+- 奖励面板：不透明深色面板；奖励选项按钮**动态生成**，按本场实际奖励项灵活增减（不是固定写死数量）。
+- 奖励项类型：信用点（直接显示金额，点一下直接领取进 `GameManager.Credits`，不走子面板）、程序奖励（点进去三选一）、硬件奖励（点进去三选一）。
+- 普通战斗（含事件里的普通战斗）：1 个程序奖励 + 1 次信用点奖励；没有硬件奖励。
+- 一区、二区 Boss 战：1 个程序奖励（三选一必定全是高级程序）+ 1 个硬件奖励（三选一）+ 1 次信用点奖励（80~110）。
+- 第三区域最终 Boss：赢后直接通关，没有奖励面板，也没有信用点/程序/硬件奖励。
+- 事件里的增强战斗：额外多 1 次程序三选一；具体按“当前区域的对应战斗类型”品质规则抽（普通事件进普通战斗按普通战斗概率，精英战斗按精英战斗概率）。H4 精英战额外 120 信用点叠加成额外信用点奖励项。
+- **程序奖励三选一品质规则**（每区域普通/精英不同；不重复，池子不足时从其他品质补，第 12 步补全卡池后再完善）：
+  - 一区普通战斗：3 张全是低级程序。
+  - 一区精英战斗：固定 2 张低级程序 + 1 张中级程序（顺序随机）。
+  - 二区普通战斗：每张独立按 80% 低级 / 20% 中级抽取。
+  - 二区精英战斗：3 张全是中级程序。
+  - 三区普通战斗：每张独立按 40% 低级 / 60% 中级抽取。
+  - 三区精英战斗：固定 2 张中级程序 + 1 张高级程序（顺序随机）。
+  - 一区、二区 Boss 战：3 张全是高级程序。
+- 奖池固定不刷新：本场生成的信用点金额、程序三选一、硬件三选一的选项在胜利时就确定并存进 `savedRewardPools`（信用点也一起存），暂时退出再继续游戏内容不变、只重置未领取状态。
+- 顶栏显示信用点（2026-12-17 设计者确认）：顶栏新增浅黄色 `CreditText`（位置在警戒右边 x=940），显示“信用点 X”，**所有界面（包括战斗界面）都显示，不隐藏**。
+
+### 警戒值
+- 警戒值范围 0~100，初始 0，每 20 点一个档位（60~79 同一档）。
+- 精英战斗胜利 +10；一区 Boss 胜利 +20；二区 Boss 胜利 +20；第三区域最终 Boss 不加（打完直接通关，加也没有意义）。普通战斗不加。
+- 休息区：进入自动回复生命上限 20% 的血；在“进商店”和“降低警戒 -15”之间二选一，不能同时选。
+- 事件中也有增加/降低警戒的选项（数值见各事件）。
+- 设计期望：常规局（精英 2~3 次）结束时警戒值在 60 上下、大部分略低于 60，且不希望玩家大量选择减警戒。
+- 高警戒值的具体影响（风险与收益）尚未设计，留到第 11 步。
+
+### 事件相关规则
+- 每区域生成地图时，同一区域内的事件内容不能重复（事件池不够时再允许重复，优先不重复）。
+- 同一事件允许跨区域重复。
+- 事件里“随机获得某品质程序”“混合品质池随机”等奖励，玩家知道品质/概率但不知道具体哪张；“获得【XXX】”这种选项在进入事件时随机确定一张具体程序并把牌名写进选项文字，暂时退出再继续游戏时保持同一张，不重抽。
+- “指定移除 / 指定复制 / 指定交出”需要玩家自己选程序，**选牌界面放在下一步实现，第 9-D 步（事件数据与地图生成）暂缓**。
+- 事件里进入战斗的选项走正常战斗流程；战斗失败走正常失败流程（失败界面、清空本局）。
+- 事件收益分布目标：血量相关 22.5%、信用点相关 22.5%、程序相关（获得/移除/变化/复制）27%、硬件相关 18%（集中在高风险/高收益事件）、警戒值相关 10%。
+- 普通事件可以有负面换正面的选项，但数值不激进；高风险事件收益至少不低于高收益事件（高收益基准约 180 信用点价值）；高风险事件必须保留无代价离开选项，选项文字明写代价。
+- 事件战斗：普通事件只能进普通战斗（算中立选项，胜利照常给战斗奖励）；普通事件另有“增强战斗”（敌人攻击 +2，不加生命值；胜利后除正常奖励外额外多一次程序三选一奖励，按当前区域品质概率）；高风险事件可以进精英战斗（精英怪第一个行动，胜利后正常精英奖励外额外奖励更丰厚，精英战本身已 +10 警戒不另写）。
+- 含糊事件用“随机移除 / 随机变化同品质 / 随机复制”组合。
+
+### 16 个事件定稿（2026-12-17，玩家可见文字用“程序/程序库”，白/蓝/金卡即低级/中级/高级程序）
+
+**普通事件（8 个）**
+1. N1【分叉的进程树】含糊三选一：随机移除程序库 1 张程序 / 随机把 1 张程序变成同品质另一张随机程序 / 随机复制程序库 1 张程序。
+2. N2【追踪日志外溢】：花 20 信用点警戒 -3 / 获得 35 信用点警戒 +4 / 原路离开无变化。
+3. N3【旧硬件回收站】：花 60 信用点获得 1 件随机普通装备 / 获得 25 信用点 / 回复 10 点生命。
+4. N4【残留的蠕虫样本】：随机获得 1 张程序（品质随机不显示牌名）/ 获得进入事件时随机确定的【XXX】（低级程序，显示牌名）/ 指定移除 1 张程序并扣 4 点生命 / 原地不动。
+5. N5【可疑的镜像站点】：进入 1 场普通战斗（中立，正常奖励）/ 进入 1 场增强战斗（敌人攻击 +2，胜利后额外 1 次程序奖励，按当前区域品质概率）/ 不接。
+6. N6【公共带宽节点】：扣 3 点生命获得 25 信用点 / 扣 5 点生命指定复制程序库 1 张程序 / 回复 4 点生命。
+7. N7【过期补丁】：回复 8 点生命且警戒 -3 / 获得 25 信用点 / 扣 5 点生命打开一次商店。
+8. N8【进程缓存溢出】：花 15 信用点警戒 -3 / 获得 30 信用点警戒 +4 / 回复 6 点生命。
+
+**高风险事件（4 个）**
+9. H1【深层端口渗透】：扣 10 点生命获得 240 信用点警戒不变 / 获得进入事件时随机确定的【XXX】（中级程序，显示牌名）不加警戒 / 绕路离开。
+10. H2【管理员密钥碎片】：获得进入事件时随机确定的【XXX】（高级程序，显示牌名），不扣血不给信用点，警戒 +8 / 获得 140 信用点警戒 +5 / 原样退出。
+11. H3【蜜罐节点】：随机失去 1 张程序获得 260 信用点警戒 +8 / 静默退出。
+12. H4【过载的防火墙核心】：扣 18 点生命获得 200 信用点 + 1 件随机强力装备，警戒 +8 / 进入 1 场精英战斗（精英先行动，胜利后正常精英奖励 + 额外 120 信用点，精英战本身 +10 警戒）/ 等它冷却。
+
+**高收益事件（4 个）**
+13. G1【黑市竞价席位】纯奖励二选一：获得进入事件时随机确定的【XXX】（中级程序，显示牌名）并额外获得 60 信用点 / 获得进入事件时随机确定的【XXX】（高级程序，显示牌名）。正文（2026-12-17 修改）：“黑市正在派发一批无主的程序数据包，两个供应商都愿意白送你一份，只能挑一个；两份货的清单就摊在交易台上，里面装的是什么一眼就能看清。”
+14. G2【系统重置指令】：扣 10 点生命，警戒清零 / 不执行。
+15. G3【加密数据保险库】：花 100 信用点获得 1 件随机强力装备 / 花 150 信用点获得 1 张随机高级程序 / 放弃。
+16. G4【云端备份恢复】：花 80 信用点回复 20 点生命并指定移除 1 张程序 / 指定交出 1 张程序（等同移除）获得 1 张随机中级程序 / 放弃恢复。
+
+（事件正文文案另存设计稿，实现时按此表填写；数值调整需设计者确认后更新本表。）
 
 ## 永久编码守则：中文注释与可读性
 
@@ -71,6 +159,16 @@ Threat 是 0 到 100 的全局数值。它跟地图行为有关，不跟打出�
 6. 不允许为了省事省略注释。新增或修改的代码同样要补注释，不能只给旧代码写。
 7. 不要改动原有逻辑、变量名和数值，除非用户明确要求，或为了修复编译错误。
 8. 每次改完代码后必须做 Unity 校验，确保 0 错误；并简短告诉用户改了哪些文件、补了哪些注释。
+
+## 字体统一规则（永久规则，必须遵守）
+
+本项目所有界面文字统一使用 `Assets/Art/SIMHEI.TTF`（Unity 资源 guid：`5b94606235244d14b87fe03b7d11c200`）。以后新增或修改文字时按下面做：
+
+- 新建场景文字、Prefab 文字，或在 Inspector 里改文字组件时，`Font` 必须选择 `Assets/Art/SIMHEI.TTF`，禁止使用 `Arial`、`LegacyRuntime` 或其它字体。
+- 编辑器搭建脚本（`Assets/Editor/*.cs`）创建文字时，必须用 `AssetDatabase.LoadAssetAtPath<Font>("Assets/Art/SIMHEI.TTF")` 加载字体并赋值，不得使用 `Resources.GetBuiltinResource<Font>(...)` 作为正式字体。
+- 运行时动态生成的文字（按钮、弹窗、提示框、意图角标等）必须传入或复用 `SIMHEI.TTF` 字体：战斗界面用 `BattleUITest.chineseFont`（Inspector 已拖入 SIMHEI），顶栏相关弹窗用 `TopBarController.locationText.font`，地图事件弹窗用 `MapUIController.GetSceneChineseFont()`；不要再引入新的内置字体兜底代码。
+- 如果找不到 `SIMHEI.TTF`，要在 Console 打警告/错误提示缺字体，而不是悄悄换成不含中文字形的内置字体。
+- 验证时检查：场景/预制体里如果有 `m_Font: {fileID: 10102, ...}`（Unity 内置字体）或 `m_Font: {fileID: 0}`，都算漏改，需要修掉。
 
 ## Git 操作约定
 
@@ -118,26 +216,38 @@ Threat 是 0 到 100 的全局数值。它跟地图行为有关，不跟打出�
 - 第 6 步：召唤物右上角小图标。新增 `SummonTooltipController`、`SummonIconTrigger`，`SummonUnit.iconSprite` 预留字段，`BattleUITest` 右上角召唤物小图标与详情面板（悬停/点击固定），失败/通关/奖励时收起，临时冒烟测试 73 项全通过。
 - 第 6 步后续新增需求（已完成）：【守护进程】白卡 `Assets/Data/Card_Summon.asset`（算力 0、带宽 2、targetType=None、effects 为 Summon 攻击 6 / 生命 5 / 行动 3 次、tags=MultiThread，描述“召唤一个攻击 6、生命 5 的召唤物，可行动 3 次后消失。”）；MainMenu/RestScene 的 startingDeck 改为 5 运行指令 + 3 沙盒隔离 + 1 蠕虫注入 + 1 守护进程，BattleScene 的 allCards 加入守护进程（设定里“召唤物攻击 3 回合后消失”理解为行动次数 3 次）。新增正面 buff“强化 Strength”：每层让攻击伤害 +1，不影响蠕虫伤害和召唤物伤害（`BattleManager.DealDamageToTarget` 玩家攻击加 `GetBuffStacks(player.buffs, Strength)`，`ExecuteEnemyIntent` 怪物攻击加自己 Strength 层数；蠕虫走 `TakePoisonDamage`、召唤物走 `SummonsActAtTurnEnd` 都不加成）；`EnemyActionData` 增加 `buffType`、`buffTarget`（新增枚举 `EnemyActionTarget`：Self 给自己 / Player 给玩家）、`durationTurns`；Buff 意图按 `buffTarget` 分派，给玩家时直接 `player.AddBuff`，只锁定玩家不会对召唤物施放；Enemy2 的 `patternCycle` 配置为 1 回合循环：[给自己施加 1 层强化持续 3 回合 + 对玩家施加 3 层蠕虫]；`BuffTooltipController` 强化说明改为“每层让自己打出的攻击伤害 +1，不影响蠕虫伤害和召唤物伤害”；强化持续时间独立计算（见第 115 行说明），临时冒烟测试共 80 项全部通过。
 - buff 悬停说明收尾（2026-12-16，第 5 步后续设计者反馈）：说明文字太多会溢出文本框，且希望鼠标停在哪个 buff 上就只显示对应 buff 的说明。`BuffTooltipController` 新增 `BuildTypeDescription` 只拼指定种类 buff 的说明，`Show` 按 `contentText.preferredHeight` 动态调整面板高度（至少 80，最多贴屏幕上下各留 10px）；`BuffHoverTrigger` 增加 `BindPlayer(player, type)` / `BindEnemy(enemy, type)` 支持绑定具体 `BuffType`。本次收尾：`BattleUITest` 新增 `playerBuffList` 多行容器与 `playerBuffRows` 缓存、`PlayerBuffRowHeight=30`、`PlayerBuffRowWidth=700`、`EnemyBuffRowHeight=26`；`SetupPlayerBuffHover` 生成 `PlayerBuffList` 并隐藏旧 `buffText`（只保留位置参考）；`BuildBuffText` 改为调用新 `BuildBuffLines(buffs, rowTypes)` 同时输出每行文字和对应 buff 类型；`RefreshPlayerBuffRows` 玩家每种 buff 一行、每行单独挂 `BuffHoverTrigger` 并绑定对应 `BuffType`，无 buff 时占位显示“buff：无”并关射线；`CreateEnemySlot` 的 `EnemyBuffs` 改为容器（不再挂 Text），`RefreshEnemySlot` 改调新增的 `RefreshEnemyBuffRows`，怪物每种 buff 一行、按 `preferredHeight` 撑开行高、每行绑定对应 `BuffType`，无 buff 时行隐藏；`HideCombatUiForReward` 同时隐藏 `playerBuffList`。临时冒烟测试更新为检查 `PlayerBuffList`、每行触发器和逐行悬停（悬停蠕虫行只出蠕虫说明、悬停强化行只出强化说明、面板高度 ≥ 文字高度+20）。
+- 第 7 步：意图图标数值分级与负面 buff 数据结构（2026-12-16）。`CombatTypes.cs` 新增枚举 `EnemyIntentLevel`（None/Low/Mid/High）、结构 `EnemyIntentInfo`（intent、value、hitCount、buffTarget、level）和静态规则类 `EnemyIntentRules`（`GetAttackLevel`：1~9 Low、10~19 Mid、20+ High；`GetDefendLevel`：1~9 Low、10+ High）；`EnemyActionData` 已有 `buffType`/`buffTarget`/`durationTurns` 保持不变。`EnemyStatus.intentsThisTurn` 改为 `List<EnemyIntentInfo>`。`BattleManager.GetIntentsFromCycle` 改为按回合整理意图：攻击按“（伤害+怪物强化层数）×攻击次数”的总伤害合并分档，防御按总护盾合并分档，Buff 按 `buffTarget` 分开合并成“强化自己/削弱玩家”两种图标（最多两个图标），Unknown 显示问号不分档；新增 `FindIntentInfo` 辅助查找；`currentIntent` 兼容旧界面返回 `intentsThisTurn[0].intent`；`AnnounceEnemyIntent` 区分“削弱玩家”。`BattleUITest` 意图 Sprite 字段改为按档位：`attackIntentLowSprite/MidSprite/HighSprite`、`defendIntentLowSprite/HighSprite`、`buffSelfIntentSprite`、`buffPlayerIntentSprite`、`unknownIntentSprite`（BattleScene 里原 `attackIntentSprite/defendIntentSprite/buffIntentSprite` 序列化字段已随代码改名失效，均为空、不影响占位）；占位颜色按档位分浅/中/深，`CreateIntentIcon` 生成 `Label` 占位字与 `Pips` 圆点容器（攻击低/中/高=1/2/3 点，防御低/高=1/2 点，强化正面“强”、负面“弱”），`ApplyIntentIconVisual` 有图用图并隐藏圆点、无图用颜色+占位字+圆点；`BuildEnemyIntentNames`/`GetIntentName`/`GetIntentShortName` 适配新结构。临时冒烟测试新增 6 项检查（攻击/防御分档边界、意图带分级信息、存在削弱玩家意图、图标含 Label/Pips）。
+- 第 7 步补充（2026-12-16 设计者建议）：多段攻击的意图图标按“其中一段的伤害”分档（不按总伤害），并在图标右上角用“×段数”角标标出攻击段数。`EnemyIntentInfo` 增加 `hitCount` 字段；`BattleManager.GetIntentsFromCycle` 攻击改为 `value = 单段伤害（含怪物强化层数）` 用于分档，`hitCount` 记录总段数（同一回合多条攻击行动合并时段数相加、单段伤害取较高一段）；`GetIntentsFromCycle` 改为 `public` 方便测试。`BattleUITest.CreateIntentIcon` 新增右上角 `HitBadge` 文字（白字加黑色 Outline），`ApplyIntentIconVisual` 在攻击意图且 `hitCount > 1` 时显示“×N”，其余情况隐藏，`RefreshEnemySlot` 刷新时同步找到并传入 `HitBadge`。`BattleScene.unity` 怪物循环改为：Enemy1 = 攻击 6 → 攻击 12 → 攻击 22；Enemy2 = 3 次 2 点攻击 → 6 点护盾 → 12 点护盾。临时冒烟测试更新为验证多段按单段分档并记段数、削弱玩家意图生成、两个怪物循环配置、图标含 HitBadge 且 3 次 2 点攻击显示“×3”。
+- 第 8 步：字体统一（2026-12-16）。新增 `Assets/Scripts/GameFonts.cs`（运行时统一字体入口：`SimHeiAssetPath="Assets/Art/SIMHEI.TTF"`、`IsSimHei` 按字体名判断、`GetFont(preferred)` 优先用传入的 SIMHEI，否则依次从顶栏/场景文字里找 SIMHEI，找不到打红色错误日志再用内置字体兜底避免崩溃；`AfterSceneLoad` 清空缓存）。新增 `Assets/Editor/GameFontEditor.cs`（编辑器端 `LoadSimHei()` 统一用 `AssetDatabase.LoadAssetAtPath<Font>("Assets/Art/SIMHEI.TTF")` 加载，找不到打警告）。`BattleUITest.GetFontForText/SetFont`、`BuffTooltipController.Create`、`SummonTooltipController.Create`、`BackpackPanelController.GetFont/CreateText`、`SettingsPopupController.CreateText`、`EventPanelController.CreateText`、`MapUIController.GetSceneChineseFont`、`TopBarController.OnSettingsButtonClicked/OnBackpackButtonClicked` 全部改走 `GameFonts.GetFont`，删除各处 `Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf")` 直接调用；`MapSceneBuilder.CreateButtonTemplate` 改用 `GameFontEditor.LoadSimHei()` 并删除 `BuiltinFontName` 内置字体常量；`MainMenuSceneBuilder.LoadChineseFont`、`TopBarBuilder`、`Step2SceneBuilder` 改调 `GameFontEditor.LoadSimHei()`。`BattleScene.unity` 里 5 处 `m_Font: {fileID: 10102, ...}` 内置字体、`RewardButtonTemplate.prefab` 里 1 处全部替换为 `SIMHEI.TTF`（guid `5b94606235244d14b87fe03b7d11c200`）；检查全项目 Assets 已无 `m_Font` 为 0 或内置字体的 Text。规则文件新增“字体统一规则（永久规则）”：以后新增/修改文字必须用 `Assets/Art/SIMHEI.TTF`，场景/Prefab 在 Inspector 选它，编辑器脚本用 `GameFontEditor.LoadSimHei()`，运行时用 `GameFonts.GetFont`，禁止使用 Arial/LegacyRuntime。临时冒烟测试补 3 项检查（顶栏位置文字是 SIMHEI、背包运行时文字全是 SIMHEI、BattleScene 所有文字是 SIMHEI）。
+- 第 9 步第一小块：事件分级系统与层级随机结果保存（2026-12-16）。`MapNode.cs` 新增枚举 `EventTier`（Normal 普通事件 / HighRisk 高风险事件 / HighReward 高收益事件，仅内部开发分类，不显示给玩家）和 `MapNode.eventTier` 字段（默认 Normal，非事件节点不参与逻辑）；`MapGenerator.SectorSettings` 新增三档事件权重字段 `normalEventWeight / highRiskEventWeight / highRewardEventWeight`（三组默认：一区 80/10/10、二区 60/20/20、三区 50/25/25），并同步写进 `MapScene.unity` 里 MapManager 上已序列化的三个区域设置；`MapGenerator` 新增 `AssignEventTier`（非事件节点跳过；一区第 1 层事件强制 `EventTier.Normal`；其余调用 `RollEventTier`）和 `RollEventTier`（按三档权重随机，权重总和 ≤ 0 兜底 Normal）；`CreateSectorOnce` 在每层创建左右节点后调用 `AssignEventTier`，把随机结果直接写进 `MapNode.eventTier`，之后进入事件只读不改；`IsSectorValid` 增加规则 10 校验“一区第 1 层事件必须是普通事件”；`PrintMapToConsole` 用新增的 `FormatNodeForLog` 在控制台日志里给事件节点带上层级（如 `Event(HighRisk)`），界面仍统一显示“未知事件”。临时冒烟测试补 7 项检查（三区三档权重、地图存在事件节点、所有事件层级合法、一区第 1 层事件为普通、`EnsureMapGenerated` 重读地图后事件层级签名不变）。
+- 第 9-A 步：玩家血量跨场景保留（数据层，2026-12-16）。`GameManager.cs` 新增 `playerMaxHealth`（初始 75）和 `playerCurrentHealth`（初始 75）字段，新增 `ResetPlayerHealth()`（重置 75/75，`StartNewRun`/`ResetRun` 都会调用）、`SavePlayerHealthAfterBattle(currentHealth, maxHealth)`（战斗胜利后写回，当前生命夹在 1 到上限之间）、`ApplyRunHealthToPlayer(playerStatus)`（把本局生命同步给战斗里的 `PlayerStatus`，当前生命同样夹在 1 到上限之间）。`BattleManager.Start` 在开始新战斗前调用 `ApplyRunHealthToPlayer(player)`，让玩家带着上一场剩下的血进战斗（战斗中暂时退出再继续时，GameManager 里仍是进战斗前的血量，所以按进战斗前的血量重开）；`BattleManager.EnterBattleWin` 在 `CompletePendingNode` 之后调用 `SavePlayerHealthAfterBattle(player.CurrentHealth, player.MaxHealth)` 把战斗结束时的血量写回本局数据；战斗失败走 `ResetRun` 重置血量。临时冒烟测试补 5 项检查（新开局 75/75、保存生命最低夹到 1、不超过上限、进入战斗时 PlayerStatus 读取本局 60/75、胜利后写回 GameManager）。
+- 第 9-B 步：顶栏显示血量（2026-12-16）。`TopBarController.cs` 新增 `healthText`（血量文字引用）、`showHealth`（是否显示血量，默认 true）和 `RefreshHealthText()`（Start 和每帧 Update 调用：showHealth 为 false 时隐藏血量文字；否则读 `GameManager.playerCurrentHealth/playerMaxHealth` 显示“生命 当前 / 上限”，无 GameManager 时显示“生命 -- / --”）；Awake 增加按子物体名 `HealthText` 兜底查找。`Assets/Prefabs/TopBar.prefab` 新增子物体 `HealthText`（SIMHEI 字体、28 号、白字、位置 x=300 靠左居中），`TopBarController` 序列化字段接好 `healthText` 与 `showHealth: 1`。`TopBarBuilder.cs` 重建预制体时同样生成 `HealthText` 并接引用；放置到 BattleScene 时把实例的 `showHealth` 覆盖为 false（`BattleScene.unity` 顶栏实例 m_Modifications 增加 `showHealth: 0`），非战斗界面（MapScene/RestScene）沿用预制体默认 true 显示血量。临时冒烟测试补 2 项检查（MapScene 顶栏血量显示“生命 75 / 75”、战斗场景顶栏隐藏血量）；全部 117 项通过。
+- 第 9-C 步：警戒值系统基础（2026-12-17）。`GameManager.cs` 新增常量 `ThreatMin = 0`、`ThreatMax = 100`，新增字段 `threat`（默认 0，带 `[Tooltip]` 和中文注释，具体加减数值未写死、留给第 11 步）；新增 `ResetThreat()`（把 threat 归零）和 `ChangeThreat(int delta)`（加减后 `Mathf.Clamp` 夹紧在 0~100）；`StartNewRun()` 和 `ResetRun()` 在重置生命之后调用 `ResetThreat()`。`TopBarController.cs` 新增 `threatText`、`showThreat`（默认 true）和 `RefreshThreatText()`（Start 和每帧 Update 调用，显示“警戒 X / 100”，无 GameManager 显示“警戒 -- / 100”，Awake 按子物体名 `ThreatText` 兜底查找）。`Assets/Prefabs/TopBar.prefab` 新增子物体 `ThreatText`（SIMHEI 字体、28 号、白字、位置 x=640 靠左居中，位于血量文字右边），`TopBarController` 序列化字段接好 `threatText` 与 `showThreat: 1`；`TopBarBuilder.cs` 同步生成 `ThreatText` 并接引用，放置到 BattleScene 时设 `showThreat = false`。`BattleScene.unity` 顶栏实例 m_Modifications 增加 `showThreat: 0`；MapScene 和 RestScene 沿用预制体默认显示警戒。临时冒烟测试补 9 项检查（新开局警戒为 0、上限夹到 100、下限夹到 0、正常加减生效、再次开局归零且卡组仍 10 张、ResetThreat 归零、地图顶栏显示“警戒 X / 100”且 SIMHEI 字体、警戒变化后顶栏每帧自动刷新、战斗场景顶栏隐藏警戒）；全部 126 项通过。
+- 第 9-C 步后续微调（2026-12-17 设计者要求）：战斗界面也要显示警戒值，但战斗界面仍不显示顶栏血量；警戒值文字改为红色。`TopBar.prefab` 的 `ThreatText` 颜色改为红色 `{r: 1, g: 0.25, b: 0.25, a: 1}`；`TopBarBuilder.cs` 新增 `ThreatTextColor` 红色常量并在生成 `ThreatText` 时使用，放置到 BattleScene 时改为保持 `showThreat = true`；`BattleScene.unity` 顶栏实例删除 `showThreat: 0` 覆盖项（沿用预制体默认显示，`showHealth: 0` 保留）；`TopBarController.cs` 更新 `threatText`/`showThreat` 的 Tooltip 与注释；临时冒烟测试把“战斗场景隐藏警戒”改为检查“战斗场景显示警戒”，并新增“顶栏警戒文字是红色”检查；127 项全部通过。
+- 事件内容与经济数值定稿（2026-12-17，仅设计记录、未改代码）：确认玩家可见“卡牌→程序、卡组→程序库、白/蓝/金卡→低级/中级/高级程序”；确认 16 个事件定稿（8 普通 / 4 高风险 / 4 高收益，包含含糊三选一、指定/随机卡牌操作、进入战斗、警戒清零等）；确认信用点、装备价格、删牌价格、警戒值（精英 +10、一区/二区 Boss +20、休息 -15 二选一、进休息回 20% 血）等数值；确认每区域事件不重复、选牌界面放下一步、9-D 暂缓、事件战斗失败走正常失败流程、程序奖励品质概率待定。以上均写入规则“事件与经济的已定数值”章节。
+- 玩家可见文案整体改名（2026-12-17）：`BattleUITest.cs` 底部牌堆按钮及文字改为“待抽程序堆”“弃置程序堆”（含张数文字、牌堆弹窗标题），空牌占位改为“空程序”，相关注释同步；`BackpackPanelController.cs` 分区标题“卡组（N 张）”改为“程序库（N 张）”、“还没有任何卡牌。”改为“还没有任何程序。”、兜底效果“抽 N 张牌”改为“抽 N 张程序”，注释同步；`CardData.cs` 默认名“新卡牌”改为“新程序”并更新 Tooltip；`TemporarySmokeTestRunner.cs` 补检查（背包标题为“程序库”、背包里不再出现“卡组/卡牌”字样、底部牌堆按钮文字为“待抽程序堆”“弃置程序堆”）。规则命名条款更新为“待抽程序堆/弃置程序堆/活动程序”。Unity 校验与临时冒烟测试 130 项全部通过。
+- 战斗胜利奖励系统 + 顶栏信用点显示（2026-12-17）。`RewardPool.cs`：新增 `RewardPoolType.Credit`、`creditAmount`、`GetMainButtonTitle(defaultTitle)`（信用点显示“领取 X 信用点”）、`CreateCreditPool(amount)`，`OptionCount` 信用点算 1、`GetOptionName` 信用点返回“信用点”。`BattleManager.cs`：移除旧的 `programPoolCount/hardwarePoolCount`，新增 `BattleKind` 枚举（Normal/Elite/Boss）、`GetCurrentBattleKind()`（读 currentNode，空则普通战斗）、`GetCurrentBattleSector()`（读 currentNode.sector，空则 currentSector）；重写 `CreateRewardPools()` 为 public：先 1 个信用点奖池（普通 18~28、精英 40~60、Boss 80~110 随机），再 1 个程序三选一奖池（`PickProgramRewardCards(kind, sector)`），只有 Boss 再加 1 个硬件三选一；新增 `PickProgramRewardCards`（按区域+战斗类型决定 3 个品质，一区普通全低、一区精英 2 低 1 中、二区普通 80/20、二区精英全中、三区普通 40/60、三区精英 2 中 1 高、Boss 全高；不重复，池子不足按低级→中级→高级候补；顺序打乱）、`GetCreditMin/Max`、`GetRarityPool`、`PickUnusedFromPool`。`RewardUIController.cs`：`CreatePoolButtons` 用 `GetMainButtonTitle` 给信用点显示“领取 X 信用点”，按钮随奖励项动态生成；`OnPoolButtonClicked` 遇到 Credit 直接加到 `GameManager.Credits`、标记已处理并刷新，不打开子面板。`RewardSelectionController.cs` 日志改为“获得程序”。`TopBarController.cs`：新增 `creditText`、`showCredit`（默认 true）、`RefreshCreditText()`（Start/Update 显示“信用点 X”，无 GameManager 显示“信用点 --”），Awake 按子物体名 `CreditText` 兜底。`TopBar.prefab` 与 `TopBarBuilder.cs`：新增浅黄色 `CreditText`（x=940，颜色 RGBA(1,0.95,0.55,1)），接好引用，`showCredit` 在战斗场景也保持 true（战斗界面不隐藏）。`BattleScene.unity`：奖励主面板 `RewardMainPanel` 与三选一面板 `RewardSelectionPanel` 背景改为不透明深色 (0.08,0.1,0.16,1)；旧的静态“信用点：20”占位文字 `CreditText` 隐藏（m_IsActive: 0）。`TemporarySmokeTestRunner.cs`：新增信用点显示/颜色、普通战斗奖励 2 项、信用点直接领取与顶栏同步、7 档品质规则（临时每种品质 3 张）、三选一不重复、Boss 3 项奖励等检查，小步 7 改为找程序奖池测试。Unity 校验 0 错误，临时冒烟测试 150 项全部通过。
+- 警戒值系统接入（2026-12-17）。`GameManager.cs`：新增常量 `EliteVictoryThreat=10`、`BossVictoryThreat=20`、`RestThreatReduce=15`、`RestHealPercent=0.2f`；新增 `SetThreat(value)`（夹紧到 0~100，给事件警戒清零用）、`HealPlayer(amount)`（回血不超上限，返回实际回复量）、`ResetRestProgress()`，以及休息区进度字段 `restHealApplied`、`restChoiceMade`、`restChoice`（0 未选 / 1 进入商店 / 2 降低警戒），`ResetMapProgress` 里调用 `ResetRestProgress`。`BattleManager.cs`：`EnterBattleWin` 在 `CompletePendingNode` 之前调用新增的 `public int ApplyVictoryThreat(BattleKind)`（精英 +10、Boss +20、普通 +0；`currentBattleIsFinalBoss` 为 true 时跳过，最终 Boss 不加）；`GetCurrentBattleKind` 改为 public。`RestSceneController.cs`：进入休息区先隐藏旧占位文字，`ApplyRestHealOnce` 自动回复生命上限 20%（`Mathf.CeilToInt` 向上取整，`restHealApplied` 防重入）；`BuildRestInterface` 动态生成状态文字、提示文字和两个按钮（SIMHEI 字体走 `GameFonts.GetFont`），并显示顶栏在最上层；`OnShopClicked` / `OnReduceThreatClicked` 二选一后 `restChoiceMade=true` 锁定按钮；`RefreshRestUi` 按选择状态刷新文字和按钮；`OnReturnClicked` 推进节点、切回地图并 `ResetRestProgress`。`MapUIController.cs`：点休息节点进入 RestScene 前调用 `ResetRestProgress`。`TemporarySmokeTestRunner.cs`：新增普通战斗不加警戒、`ApplyVictoryThreat` 数值、进入 RestScene 自动回血 45、重复加载不重复回血、降警戒 50→35 并锁定、选过再点商店不生效、返回后重置进度并推进楼层等检查。Unity 校验 0 错误，临时冒烟测试 162 项全部通过。
+- 休息区文案改为剧情口吻（2026-12-17）：按设计者要求，除战斗界面外所有界面不再重复显示生命、警戒值、信用点数值（顶栏已有），非战斗界面文本按黑客入侵剧情写。`GameManager.cs` 新增 `restHealAmount` 字段（记录本次休息实际回血量，暂时退出再继续回到休息区时旁白仍显示同一个数字），`ResetRestProgress` 里一起清零。`RestSceneController.cs` 去掉“生命/警戒”状态行和 `statusText`，顶部改为旁白“你经过一处废弃的中继节点，在它的缓存里藏了一小会儿，恢复了 X 点血量。”；提示改为“休息一下：现在是进入线上黑市，还是更换跳板节点？”；按钮改为“进入线上黑市”“更换跳板节点（警戒 -15）”（效果放小括号，常量 `RelaySwitchActionName`、`ShopButtonText`）；选后提示也改成剧情口吻（“你已经绕到新的跳板节点…”/“你接上了线上黑市…”）。`TemporarySmokeTestRunner.cs` 补 4 项文案检查。Unity 校验 0 错误，临时冒烟测试 166 项全部通过。
+- 第 9-G 步：程序库选牌弹窗（2026-12-17）。新增 `Assets/Scripts/CardPickerPopupController.cs`：通用、不依赖场景、全部代码动态生成的选牌弹窗（遮罩 + 居中深色面板 + 标题 + 提示 + 可滚动列表 + 底部取消按钮；列表读取 `GameManager.Deck`，按名字合并同名程序并显示数量，格背景按品质上色、显示算力/带宽消耗和效果描述，格本身是 Button）。静态 `Open(canvas, font, title, hint, onPicked, onCancelled)`：传入当前场景 Canvas/字体/标题/提示/选中回调/取消回调；每次打开重建列表、滚回顶部、`SetAsLastSibling` 放到最上层（保证盖住商店等其他弹窗）；选中一格先关弹窗再回调 `onPicked(card)`，取消先关弹窗再回调 `onCancelled`；`Close()` 可外部强制关闭；弹窗只读不改程序库，真正的移除/复制/变化/交出由调用方回调负责；程序库为空显示“程序库是空的。”；文字全部走 `GameFonts.GetFont`。设计决定：商店做成休息场景里的弹窗（与选牌弹窗一样传入 Canvas 和字体即可复用），事件里“进入商店”也在 MapScene 直接弹同一个商店弹窗，不做独立 ShopScene；商店商品数据后续存 `GameManager` 按休息节点保存。`TemporarySmokeTestRunner.cs` 新增 11 项选牌弹窗检查（打开显示、标题提示、SIMHEI、合并列表、PickRow 可点、点击回调与自动关闭、只读不改程序库、取消回调与关闭）。Unity 校验 0 错误，临时冒烟测试 177 项全部通过。
+- 第 9-G 步补充：卡牌按钮按 512x768 底板比例占位（2026-12-17，设计者告知以后卡牌会接入图片，底板尺寸 512x768，比例 2:3）。`BattleUITest.cs`：手牌按钮尺寸改为 `HandCardWidth=150`/`HandCardHeight=225`（2:3）、`HandSpacing=6`、`HandRowWidth=1560`、`HandRowHeight=230`、`BottomRowHeight=240`，10 张手牌总宽 10×150+9×6=1554 放得下；奖励三选一面板 `BattleScene.unity` 中 `OptionButton1/2/3` 尺寸改为 250x375、文字字号 14→26；新增 `CardPickerPopupController.cs` 的列表改为 `GridLayoutGroup` 3 列网格，卡牌格 `CardCellWidth=250`/`CardCellHeight=375`/间距 16，面板加高到 1100x860，卡牌文字改为名字×数量 + 消耗 + 空行 + 效果三段居中排布。以后导入卡牌图片时把按钮/格子的背景 Image 换成卡牌底板图即可，保持 2:3 比例不用改布局。`TemporarySmokeTestRunner.cs` 新增 3 项尺寸检查（手牌 150x225、奖励三选一 250x375、选牌格 250x375）。Unity 校验 0 错误，临时冒烟测试 180 项全部通过。
+- 背包面板改为双栏目 + 卡牌化（2026-12-17，设计者要求）：`BackpackPanelController.cs` 重写为顶部“程序（N 张）”“硬件（N 件）”两个栏目按钮（`programTabButton`/`hardwareTabButton`，`BackpackTab` 枚举，`IsShowingProgramTab` 只读属性），进入背包默认程序栏目；当前所在栏目按钮 `interactable=false` 并用 `TabDisabledColor` 灰色显示，另一按钮可点；`RefreshContent` 每次重建 Content（程序栏目 `GridLayoutGroup` 3 列、卡牌 `CardWidth=250`/`CardHeight=375`/间距 16，只读 `ProgramCard` 不挂 Button，名字×数量 + 消耗 + 空行 + 效果三段居中、按品质上色；硬件栏目 `VerticalLayoutGroup` 竖排行，空时显示“还没有任何硬件。”）；面板改为 1100x880，标题/关闭按钮/栏目按钮行（TabRow）/ScrollView 依次排布；打开时默认回程序栏目并滚到顶部。`TemporarySmokeTestRunner.cs` 改背包检查为 13 项栏目与卡牌化检查。Unity 校验 0 错误，临时冒烟测试 192 项全部通过。
+- 第 9-D 步：事件数据与地图生成时确定具体事件（2026-12-17）。新增 `Assets/Scripts/EventCatalog.cs`：定义 `EventEffectType`（含 Damage/Heal/Credits/ThreatChange/ThreatReset/OpenShop/AddRandomProgram/AddRandomRarityProgram/AddSpecificCard/RemoveRandomCard/RemoveSpecificCard/CopyRandomCard/CopySpecificCard/ChangeRandomCard/LoseRandomCard/GainRandomEquipment/EnterBattle）、`EquipmentTier`、`EventBattleVariant`、`EventEffect`、`EventOption`、`EventDefinition`；`EventCatalog` 静态类内置 16 个定稿事件（8 普通 N1~N8 / 4 高风险 H1~H4 / 4 高收益 G1~G4，标题、正文、选项文字、效果、结果说明按规则表），提供 `AllEvents`、`GetById`、`GetEventsByTier`、`FindSpecificCardEffect`、`PickRandomCardOfRarity`（按品质从池里抽，缺该品质时按低→中→高兜底）、`TryGetSpecificCardRarity`。`MapNode.cs` 新增 `eventId`（抽定的事件编号）和 `resolvedOptionCards`（`CardData[]`，进入事件时给“获得【XXX】”选项抽定的具体程序）。`MapGenerator.cs`：`CreateSectorOnce` 区域节点全部生成后调用 `AssignEventIds`（同区域同层级优先不重复、池子不够才允许重复），`IsSectorValid` 增加规则 11（事件节点必须有合法 eventId 且与 eventTier 一致、池子够时不重复），`FormatNodeForLog` 事件显示带编号；`GameManager.cs`：新增 `programPool`（事件给牌的程序总池）和 `EnsureEventOptionCardsResolved(node)`（进入事件时抽定具体程序并保存，已解析不重抽）；`MapUIController.OpenEventPanel` 进入事件时调用解析；`MapNode` 增加 `eventId`/`resolvedOptionCards`；四个场景（MainMenu、MapScene、BattleScene、RestScene）的 GameManager 都配置了 `programPool`（6 张现有程序）；`TemporarySmokeTestRunner.cs` 补 11 项检查（事件目录 16 个、三档 8/4/4、事件字段完整、按编号可查、地图事件节点都有 eventId 且层级一致、同区域不重复、进入事件抽定程序且不重抽、非牌名选项为 null、programPool 已配置）。Unity 校验 0 错误，临时冒烟测试 203 项全部通过。
+- 第 9-E 步：事件面板接入真实事件与效果（2026-12-17）。布局（设计者确认）：弹窗覆盖除顶栏（顶部 80px）以外的整个 1920×1080 画面，不透明深色底；左半区 960×1000 = 顶部 120px 标题条（事件名称大字 64 号居中，放在背景图上方空位不压在图上）+ 下方 960×880 事件背景图区（统一尺寸 960×880，`EventPanelController.eventBackgroundSprite` 预留，未拖图时深色占位、`preserveAspect`）；右半区 960×1000 = 正文/结果文本（宽 840，高 340，32 号，左上对齐）+ 选项按钮竖排容器（宽 840，每个 76 高、间距 16，最多 4 个）+ 底部居中“继续”按钮（320×76，仅结果阶段显示）。阶段：选择阶段显示正文与选项；点选项后由 `MapUIController.OnEventOptionPicked` 调 `EventEffectRunner` 结算，完成后写入 `MapNode.eventChosenOption`/`eventResultText` 并调 `EventPanelController.ShowResultPhase` 显示结果文本、清空选项、显示“继续”；点“继续”走 `OnEventPanelFinished` 推进节点。暂时退出再继续时按 `node.eventChosenOption >= 0` 直接进入结果阶段、不重抽也不重选。`EventPanelController.cs` 重写（`Create(canvasTransform, font)`、`Show(node, definition, onOptionPicked, onContinue)`、`ShowResultPhase(resultText)`、`Hide()`、`IsShowingResult`、`OptionButtons`；选项文字把【XXX】替换为 `resolvedOptionCards[i]` 的牌名；不可选原因：信用点不足 / 程序库为空 时按钮置灰并追加“（原因）”）。新增 `Assets/Scripts/EventEffectRunner.cs`（静态 `Begin(option, node, optionIndex, canvas, font, onComplete)`；按顺序执行 Damage（最低留 1）、Heal、Credits（负数不低于 0）、ThreatChange、ThreatReset、OpenShop（占位提示“线上黑市尚未开放”）、EnterBattle（占位提示“战斗玩法尚未开放”）、AddRandomProgram/AddRandomRarityProgram/AddSpecificCard、RemoveRandomCard/LoseRandomCard、CopyRandomCard、ChangeRandomCard（从程序池同品质且排除原牌里抽，保证变化后不是同一张；无候选时提示保持不变）、RemoveSpecificCard/CopySpecificCard（用 `CardPickerPopupController.Open(..., allowCancel: false)` 弹选牌弹窗，隐藏取消按钮必须选一张，选完再继续后续效果）、GainRandomEquipment（从 `equipmentPool` 抽，空池提示）；结算完在结果文本后追加补充说明行）。`CardPickerPopupController.cs`：`Open` 增加 `allowCancel` 参数（默认 true，false 时隐藏取消按钮并暴露 `CancelButton` 只读属性）。`GameManager.cs`：新增 `DamagePlayer(amount)`（最低留 1）、`ChangeCredits(delta)`（夹到 0）、`equipmentPool`（事件硬件池，四场景配置：BattleScene 挂测试硬件散热风扇，其余为空）。`MapNode.cs` 新增 `eventChosenOption`（-1 未选）和 `eventResultText`。`EventCatalog.cs`：G1 正文改为剧情口吻（“黑市正在派发一批无主的程序数据包，两个供应商都愿意白送你一份，只能挑一个；两份货的清单就摊在交易台上，里面装的是什么一眼就能看清。”）；N4 彻底销毁、N6 镜像备份、G4 恢复 三个选项的效果顺序调整为“先指定移除/复制（弹选牌弹窗）、后扣血/信用点/回血”，避免选牌途中退出再回来重复扣资源。`TemporarySmokeTestRunner.cs` 新增 26 项 9-E 检查（真实标题/正文/背景图区、选项数量与文字、扣信用点与警戒、结果阶段、状态保存、暂退继续不重复结算、点继续推进楼层、牌名替换、信用点不足置灰、程序库为空置灰、变化牌不是同一张、指定移除弹窗无取消且扣血移除、结果含失去程序说明、商店/战斗占位提示等）。Unity 校验 0 错误，临时冒烟测试 229 项全部通过。
+- 第 9-F 步：休息区内容（商店除外，2026-12-17，设计者要求“休息区除了商店先占位，别的现在完成”）。`RestSceneController.cs`：`BuildRestInterface` 改为电脑桌面风格（`StyleDesktopWallpaper` 把 BlankPanel 改成深蓝桌面底色；`BuildDesktopIcons` 左侧一列 5 个装饰图标【终端/入侵日志/代理池/本地备份/回收站】不可点击；`BuildTaskbar` 底部 56px 任务栏：左侧“本地终端 · 已离线”、右侧“会话已暂停”，并把原返回按钮挪到任务栏最右、文字改为“重新接入防火墙”；`BuildRestWindow` 居中 1240×660 终端窗口：58px 标题栏“本地终端 · 休息中”+ 三个装饰圆点，窗口内从上到下是旁白、提示文字、“进入线上黑市”“更换跳板节点（警戒 -15）”两个按钮）。进入自动回上限 20% 血、暂退不重复回血、二选一锁定、选过再点另一个不生效、返回推进节点等逻辑沿用；商店按钮仍是占位（只锁定选择并显示剧情提示，第 10 步接真实商店）。`TemporarySmokeTestRunner.cs` 新增 2 项桌面风格检查（终端窗口/任务栏/桌面图标存在、返回按钮文字“重新接入防火墙”）。Unity 校验 0 错误，临时冒烟测试 231 项全部通过。
+- 第 9-F 步后续（2026-12-17，设计者要求接入美术）：休息区**不再用代码画假桌面**，改用美术背景图 `Assets/Art/Backgrounds/bg_rest.png`（guid `5d06318f36120764583940c9e17a7d01`，已按 Sprite 导入；注意文件扩展名是 .png 但实际内容是 JPEG，1280×689）。`RestScene.unity` 的 `BlankPanel` Image 的 `m_Sprite` 指向 bg_rest、颜色改回白色 (1,1,1,1)、`preserveAspect` 保持 0 让图铺满全屏（顶栏 80px 盖在上方）。`RestSceneController.cs` 删除 `StyleDesktopWallpaper`（不再改底色）、`BuildDesktopIcons`（桌面图标）、`BuildTaskbar`（任务栏）、`BuildRestWindow`（终端窗口）四个方法；`BuildRestInterface` 直接在 RestCanvas 下生成旁白（y=200，34 号）、提示（y=60，28 号）、“进入线上黑市”（x=-260,y=-70）和“更换跳板节点（警戒 -15）”（x=260,y=-70）两个选项按钮，三种按钮统一尺寸常量 `ActionButtonWidth=460`/`ActionButtonHeight=92`；新增 `PlaceReturnButton(parent)` 把返回按钮挪到 RestCanvas 下、两个选项按钮下方居中（x=0, y=-190）、尺寸和另两个一样（460×92）、文字改“重新接入防火墙”（字号 30、SIMHEI）。`TemporarySmokeTestRunner.cs` 把原来 2 项桌面风格检查替换为 5 项：背景 BlankPanel 的 sprite 是 bg_rest、不再生成 RestWindow/RestTaskbar/DesktopIcons、返回按钮文字“重新接入防火墙”、三个按钮同样大小、返回按钮在两个选项下方居中。Unity 校验 0 错误，临时冒烟测试 234 项全部通过。
 
 ### 将要做的工作
 
 每次工作开始前把要做的事写在这里：最上方用“【已完成，留档】”保留上一步的简短摘要，接着用“【进行中】”标出本次正在做的一小步，下面是没有做的待办；做完后把进行中的一整条剪贴到“已完成部分”，并把留档更新为刚完成的这一步。
 为防上下文或输出被截断，下面按优先级拆成 15 小步；每次只做一小步，做完一步就汇报并归档到“已完成部分”，再开始下一步。
 
-**【已完成，留档】buff 悬停说明收尾**（已于 2026-12-16 归档到“已完成部分”，简版：`BattleUITest` 玩家/怪物 buff 改为按种类分行显示，每行单独挂 `BuffHoverTrigger` 并绑定对应 `BuffType`，悬停只显示对应 buff 说明；说明面板按文字高度自适应；临时冒烟测试补逐行悬停与面板不溢出检查）。
+**【已完成，留档】第 9-F 步后续：休息区接入美术背景图并调整按钮布局**（2026-12-17：RestScene 的 BlankPanel 接入 `Assets/Art/Backgrounds/bg_rest.png` 铺满全屏；删掉代码画的假桌面（图标/任务栏/终端窗口）；“重新接入防火墙”按钮放到两个选项按钮下方居中、和它们一样大 460×92；临时冒烟测试 234 项全部通过）。
 
-**第 7 步：意图图标数值分级与负面 buff 数据结构（下一项）**
-- 攻击低（1~9）/中（10~19）/高（20+）、防御低（1~9）/高（10+）、强化正面/负面、未知，图标有细微差别不显示数字；先用占位，Sprite 字段接好以后再拖图。
-- 补齐“怪物对玩家施放负面削弱”的 buff 意图数据结构（EnemyActionData 增加目标/负面类型字段），负面效果先用毒占位；只锁定玩家，不对召唤物施放。
-
-**第 8 步：字体统一**
-- 所有文字统一使用 Assets/Art/SIMHEI.TTF，包括场景残留 Arial/LegacyRuntime、RewardButtonTemplate 和运行时生成文字。
-- 验证显示正常（注意之前出现过字体显示异常，先确认是字体设置还是位置问题）。
-
-**第 9 步：事件与休息区节点真实内容**
-- 事件节点：随机事件系统（选项、效果：扣血/加卡/得钱/加警戒等）。
-- 休息区节点：现实场景的电脑桌面界面，可以买装备和回血。
-- 事件/休息处理完后再推进地图。
+**第 9 步剩余（下一项：第 10 步 商店界面与硬件系统）**
+- 9-E 里“打开商店”（N7 第 3 个选项）和“进入战斗”（N5、H4）目前是占位提示，后续接真实流程时改 `EventEffectRunner` 的 OpenShop / EnterBattle 分支。
+- 9-F 里休息区的“进入线上黑市”按钮目前是占位锁定，第 10 步接真实商店弹窗。
+- **接入事件与经济数值**：战斗胜利奖励系统（见“战斗胜利奖励系统”一节：不透明面板+动态按钮、信用点直领、1 次程序三选一、Boss 加 1 次硬件三选一和高级程序三选一、按区域/战斗类型的品质规则、事件额外奖励）；战斗胜利信用点发放（普通 18~28、精英 40~60、一区/二区 Boss 80~110）；精英胜利 +10 警戒、一区/二区 Boss 胜利 +20 警戒；开局/清空时重置。
 
 **第 10 步：商店界面与硬件系统**
 - 线上黑市商店界面；信用点消费和装备购买。

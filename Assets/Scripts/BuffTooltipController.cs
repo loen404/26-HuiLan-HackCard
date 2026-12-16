@@ -286,7 +286,8 @@ public class BuffTooltipController : MonoBehaviour
         textRect.offsetMax = new Vector2(-16f, -12f);
 
         Text content = textObject.AddComponent<Text>();
-        content.font = font != null ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        // 项目永久规则：说明面板文字必须用 SIMHEI 字体，交给 GameFonts 统一处理，不再使用内置字体兜底。
+        content.font = GameFonts.GetFont(font);
         content.text = "";
         content.fontSize = 22;
         content.alignment = TextAnchor.UpperLeft;

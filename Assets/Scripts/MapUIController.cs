@@ -412,6 +412,8 @@ public class MapUIController : MonoBehaviour
             // 记住这是个休息节点，先不要完成，等休息场景里点返回再推进。
             GameManager.Instance.pendingMapNode = node;
             GameManager.Instance.resumePoint = ResumePoint.Rest;
+            // 进入新的休息节点前清掉上一次的休息进度，保证这个休息区能重新自动回血、重新二选一。
+            GameManager.Instance.ResetRestProgress();
             SceneManager.LoadScene(RestSceneName);
             return;
         }
@@ -452,7 +454,14 @@ public class MapUIController : MonoBehaviour
         }
 
         pendingEventNode = node;
-        eventPanel.Show(node, OnEventPanelFinished);
+        // 进入事件时把“获得【XXX】”这类选项的具体程序抽好并保存（以后暂时退出再继续也不会重新抽）。
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.EnsureEventOptionCardsResolved(node);
+        }
+
+        EventDefinition definition = EventCatalog.GetById(node.eventId);
+        eventPanel.Show(node, definition, OnEventOptionPicked, OnEventPanelFinished);
 
         // 弹窗刚创建时是最后一个子物体，会盖住顶栏；把它挪到顶栏前面，顶栏保持在最上层。
         TopBarController topBar = FindObjectOfType<TopBarController>();
@@ -460,6 +469,54 @@ public class MapUIController : MonoBehaviour
         {
             topBar.transform.SetAsLastSibling();
         }
+    }
+
+    /// <summary>
+    /// 事件面板里玩家选了某个选项的回调。用 EventEffectRunner 结算该选项的全部效果，
+    /// 结算完把结果文本存进节点（防止暂时退出后重选/重复领奖），并让事件面板进入结果阶段。
+    /// 调用时机：玩家在事件面板点选项按钮时，由 EventPanelController 通过回调调用。
+    /// 参数 optionIndex：选中的选项下标。没有返回值。
+    /// 副作用：执行效果改动 GameManager 数据；写入 node.eventChosenOption 和 node.eventResultText；
+    /// 刷新事件面板到结果阶段。
+    /// 为什么先写状态再显示结果：效果已经生效了，必须先记下“这个事件已经选过”，
+    /// 这样即使马上暂时退出，继续游戏回来也是结果阶段，不会重复选、重复生效。
+    /// </summary>
+    void OnEventOptionPicked(int optionIndex)
+    {
+        if (pendingEventNode == null || GameManager.Instance == null)
+        {
+            return;
+        }
+
+        EventDefinition definition = EventCatalog.GetById(pendingEventNode.eventId);
+        if (definition == null || definition.options == null || optionIndex < 0 || optionIndex >= definition.options.Count)
+        {
+            return;
+        }
+
+        EventOption option = definition.options[optionIndex];
+        MapNode node = pendingEventNode;
+
+        // 找到当前场景的 Canvas 和字体（指定移除/复制要弹选牌弹窗用）。
+        Canvas canvas = FindObjectOfType<Canvas>();
+        Font font = GetSceneChineseFont();
+
+        EventEffectRunner.Begin(option, node, optionIndex, canvas, font, (string resultText) =>
+        {
+            // 效果全部结算完后：记录已选状态和结果文本，刷新面板到结果阶段。
+            node.eventChosenOption = optionIndex;
+            node.eventResultText = resultText;
+            if (eventPanel != null)
+            {
+                eventPanel.ShowResultPhase(resultText);
+                // 结果阶段要把弹窗放到最上层后，再把顶栏挪回最上面，保证顶栏可点。
+                TopBarController topBar = FindObjectOfType<TopBarController>();
+                if (topBar != null)
+                {
+                    topBar.transform.SetAsLastSibling();
+                }
+            }
+        });
     }
 
     /// <summary>
@@ -492,25 +549,21 @@ public class MapUIController : MonoBehaviour
     }
 
     /// <summary>
-    /// 从场景里已有的文字组件上找中文字体。优先用顶栏的文字，找不到再随便找一个。
+    /// 从场景里已有的文字组件上找统一中文字体 SIMHEI。优先用顶栏的文字，找不到再随便找一个；
+    /// 交给 GameFonts 确保拿到的是 SIMHEI，找不到会打红色错误日志。
     /// 调用时机：OpenEventPanel 第一次创建事件弹窗、需要给它设置字体时调用。
-    /// 返回值：找到的字体；实在找不到时返回 Unity 自带字体（中文可能显示不出来）。
+    /// 返回值：找到的 SIMHEI 字体；极端情况下 GameFonts 会打错误日志并返回内置字体兜底。
     /// </summary>
     Font GetSceneChineseFont()
     {
         TopBarController topBar = FindObjectOfType<TopBarController>();
-        if (topBar != null && topBar.locationText != null && topBar.locationText.font != null)
+        if (topBar != null && topBar.locationText != null && GameFonts.IsSimHei(topBar.locationText.font))
         {
             return topBar.locationText.font;
         }
 
         Text anyText = FindObjectOfType<Text>();
-        if (anyText != null && anyText.font != null)
-        {
-            return anyText.font;
-        }
-
-        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        return GameFonts.GetFont(anyText != null ? anyText.font : null);
     }
 
     /// <summary>

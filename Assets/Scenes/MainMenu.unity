@@ -4200,7 +4200,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Credits: 0
   Deck: []
+  programPool:
+  - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
+  - {fileID: 11400000, guid: 326c3e3e5aa83014e962597bfa7a1924, type: 2}
+  - {fileID: 11400000, guid: b7c1e2f3a4d54e6f8a9b0c1d2e3f4a5b, type: 2}
+  - {fileID: 11400000, guid: c8d2f3a4b5e64f7a9b0c1d2e3f4a5b6c, type: 2}
+  - {fileID: 11400000, guid: 64af7a2f2cac7b04f823ef1d8c38a74c, type: 2}
+  - {fileID: 11400000, guid: 23083f67ac615ca49830af6ef9d9342a, type: 2}
   Hardwares: []
+  equipmentPool: []
   startingDeck:
   - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
   - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}

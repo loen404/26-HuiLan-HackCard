@@ -5,8 +5,8 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 // 这个脚本负责战斗界面，挂在 BattleScene 的 Canvas 上。
-// 它做的事情：显示玩家、怪物、召唤物和 buff 的数值；在屏幕底部搭出一排（抽牌堆、手牌、弃牌堆，弃牌堆上方是结束回合按钮）；
-// 按手牌生成出牌按钮（需要单体目标的卡先点卡再点怪物）；点开牌堆时弹出只读的小页面；把“结束回合”按钮转交给 BattleManager；
+// 它做的事情：显示玩家、怪物、召唤物和 buff 的数值；在屏幕底部搭出一排（待抽程序堆、活动程序、弃置程序堆，弃置程序堆上方是结束回合按钮）；
+// 按活动程序生成出牌按钮（需要单体目标的卡先点卡再点怪物）；点开程序堆时弹出只读的小页面；把“结束回合”按钮转交给 BattleManager；
 // 在屏幕中间搭出多怪物区域（每个怪物上方是意图图标，中间是头像，下方是血量和护盾，再下一行是 buff）；
 // 战斗失败或打败第三区域大 Boss 时，显示整屏不透明的失败弹窗 / 通关弹窗，并禁用所有战斗按钮。
 // 它不判断任何规则。能不能出牌、扣多少资源、怪物怎么行动，全部由 BattleManager 决定。
@@ -57,7 +57,7 @@ public class BattleUITest : MonoBehaviour
 
     [Header("结束回合按钮")]
 
-    [Tooltip("结束回合按钮。界面会把它移到底部右边、弃牌堆的上方，所以它在场景里放哪里都可以。只有出牌阶段可以点。")]
+    [Tooltip("结束回合按钮。界面会把它移到底部右边、弃置程序堆的上方，所以它在场景里放哪里都可以。只有出牌阶段可以点。")]
     public Button endTurnButton;
 
     [Header("共享功能行")]
@@ -71,15 +71,26 @@ public class BattleUITest : MonoBehaviour
     public Font chineseFont;
 
     [Header("意图图标（可选，以后导入美术用）")]
+    [Tooltip("攻击意图·低档（总伤害 1~9）的图片。拖入后会用图片代替红色方块，不拖则显示红色方块加“攻”字和 1 个圆点。")]
+    public Sprite attackIntentLowSprite;
 
-    [Tooltip("攻击意图的图片。拖入后会用图片代替红色方块，并且不再显示占位文字。不拖则显示红色方块加“攻”字。")]
-    public Sprite attackIntentSprite;
+    [Tooltip("攻击意图·中档（总伤害 10~19）的图片。拖入后会用图片代替深红色方块，不拖则显示深红色方块加“攻”字和 2 个圆点。")]
+    public Sprite attackIntentMidSprite;
 
-    [Tooltip("防御意图的图片。拖入后会用图片代替蓝色方块，并且不再显示占位文字。不拖则显示蓝色方块加“防”字。")]
-    public Sprite defendIntentSprite;
+    [Tooltip("攻击意图·高档（总伤害 20 及以上）的图片。拖入后会用图片代替暗红色方块，不拖则显示暗红色方块加“攻”字和 3 个圆点。")]
+    public Sprite attackIntentHighSprite;
 
-    [Tooltip("强化意图的图片。拖入后会用图片代替黄色方块，并且不再显示占位文字。不拖则显示黄色方块加“强”字。")]
-    public Sprite buffIntentSprite;
+    [Tooltip("防御意图·低档（总护盾 1~9）的图片。拖入后会用图片代替蓝色方块，不拖则显示蓝色方块加“防”字和 1 个圆点。")]
+    public Sprite defendIntentLowSprite;
+
+    [Tooltip("防御意图·高档（总护盾 10 及以上）的图片。拖入后会用图片代替深蓝色方块，不拖则显示深蓝色方块加“防”字和 2 个圆点。")]
+    public Sprite defendIntentHighSprite;
+
+    [Tooltip("强化意图·正面（怪物给自己加 buff）的图片。拖入后会用图片代替亮黄色方块，不拖则显示亮黄色方块加“强”字。")]
+    public Sprite buffSelfIntentSprite;
+
+    [Tooltip("强化意图·负面（怪物给玩家施加减益）的图片。拖入后会用图片代替暗黄色方块，不拖则显示暗黄色方块加“弱”字。")]
+    public Sprite buffPlayerIntentSprite;
 
     [Tooltip("未知意图的图片。拖入后会用图片代替灰色方块，并且不再显示占位文字。不拖则显示灰色方块加“?”字。")]
     public Sprite unknownIntentSprite;
@@ -90,22 +101,27 @@ public class BattleUITest : MonoBehaviour
     public Sprite resultPopupBackground;
 
     // 底部一排的尺寸，参考分辨率是 1920x1080。
-    // 总宽 = 抽牌堆 140 + 间距 20 + 手牌区 1400 + 间距 20 + 弃牌列 140 = 1720，屏幕里放得下。
+    // 总宽 = 待抽程序堆 140 + 间距 20 + 手牌区 1560 + 间距 20 + 弃置列 140 = 1880，屏幕里放得下。
     const float PileButtonWidth = 140f;
     const float PileButtonHeight = 90f;
     const float BottomRowSpacing = 20f;
     const float BottomRowBottomMargin = 20f;
-    const float BottomRowHeight = 160f;
+    // 底部一排高度要装得下 225 高的卡牌按钮（手牌区），上下留一点空余，取 240。
+    const float BottomRowHeight = 240f;
     const float BottomRowWidth = PileButtonWidth * 2f + HandRowWidth + BottomRowSpacing * 2f;
     const float EndTurnButtonHeight = 50f;
     const float ColumnSpacing = 10f;
 
-    // 手牌区域。规则上限是 10 张，每张宽 130、间距 8，总宽 1372，所以区域宽 1400。
-    const float HandButtonWidth = 130f;
-    const float HandButtonHeight = 90f;
-    const float HandSpacing = 8f;
-    const float HandRowWidth = 1400f;
-    const float HandRowHeight = 110f;
+    // 手牌区域。规则上限是 10 张，每张按卡牌底板 512x768 的 2:3 竖版比例做成 150x225 占位按钮，
+    // 间距 6：10 张总宽 10×150 + 9×6 = 1554，所以区域宽 1560，整排宽 140×2 + 1560 + 20×2 = 1880，1920 屏幕放得下。
+    // 以后导入卡牌图片时，按钮保持这个 2:3 尺寸、把图片按比例铺上去即可，不用再改布局。
+    // 卡牌按钮统一占位尺寸：按卡牌底板 512x768 的 2:3 比例缩放。
+    // 战斗手牌 150x225；奖励三选一和选牌弹窗 250x375。以后导入卡牌图片时，按钮保持这个 2:3 尺寸即可套图。
+    const float HandCardWidth = 150f;
+    const float HandCardHeight = 225f;
+    const float HandSpacing = 6f;
+    const float HandRowWidth = 1560f;
+    const float HandRowHeight = 230f;
 
     // 弹窗里文字的字号。
     const int PopupFontSize = 24;
@@ -140,10 +156,20 @@ public class BattleUITest : MonoBehaviour
     const int EnemyTextFontSize = 22;
 
     // 意图图标的颜色：攻击红、防御蓝、强化黄、未知灰。和场景里原来的占位方块颜色一致。
-    static readonly Color AttackIconColor = new Color(1f, 0f, 0f, 1f);
-    static readonly Color DefendIconColor = new Color(0f, 0.21421766f, 1f, 1f);
+    // 同一种意图按数值档位分成浅/中/深三种或浅/深两种，只用来做占位；以后拖入 Sprite 图片后颜色不再参与显示。
+    static readonly Color AttackIconColorLow = new Color(1f, 0.3f, 0.3f, 1f);
+    static readonly Color AttackIconColorMid = new Color(0.95f, 0f, 0f, 1f);
+    static readonly Color AttackIconColorHigh = new Color(0.62f, 0f, 0f, 1f);
+    static readonly Color DefendIconColorLow = new Color(0.2f, 0.55f, 1f, 1f);
+    static readonly Color DefendIconColorHigh = new Color(0f, 0.15f, 0.72f, 1f);
     static readonly Color BuffIconColor = new Color(1f, 0.9934969f, 0f, 1f);
+    static readonly Color DebuffIconColor = new Color(0.85f, 0.55f, 0.1f, 1f);
     static readonly Color UnknownIconColor = new Color(0.5f, 0.5f, 0.5f, 1f);
+
+    // 意图图标底部用来区分档位的小圆点尺寸和间距。规则要求不显示数字，用圆点个数（1/2/3 个）表示低/中/高档。
+    const float IntentPipSize = 7f;
+    const float IntentPipSpacing = 3f;
+    const float IntentPipBottomMargin = 4f;
 
     // 怪物头像默认颜色。正式头像美术做好后替换这里。
     static readonly Color EnemyAvatarColor = new Color(0.85f, 0.25f, 0.25f, 1f);
@@ -384,17 +410,19 @@ public class BattleUITest : MonoBehaviour
     }
 
     /// <summary>
-    /// 给一个文字换字体。文字或字体为空时直接返回。
+    /// 给一个文字换上项目统一的中文字体 SIMHEI。
+    /// 调用时机：ApplyChineseFontToTexts 在 Awake 里给场景里已有的数值文字统一换字体时调用。
     /// 参数 textComponent：要换字体的文字组件。
+    /// 为什么走 GetFontForText 而不是直接用 chineseFont：统一走 GameFonts 检查，确保即使 chineseFont 没拖或拖错字体也能拿到 SIMHEI。
     /// </summary>
     void SetFont(Text textComponent)
     {
-        if (textComponent == null || chineseFont == null)
+        if (textComponent == null)
         {
             return;
         }
 
-        textComponent.font = chineseFont;
+        textComponent.font = GetFontForText();
     }
 
     /// <summary>
@@ -416,7 +444,8 @@ public class BattleUITest : MonoBehaviour
         AddRowLayout(bottomRow.gameObject, BottomRowSpacing);
 
         // 左边：抽牌堆按钮。点开可以看里面每种牌各有几张。
-        drawPileButton = CreateButton(bottomRow, "抽牌堆", OnDrawPileClicked, PileButtonWidth, PileButtonHeight, out drawPileLabel);
+        // 玩家可见的名字按世界观命名规则统一叫“待抽程序堆”“弃置程序堆”（内部代码仍叫 drawPile / discardPile）。
+        drawPileButton = CreateButton(bottomRow, "待抽程序堆", OnDrawPileClicked, PileButtonWidth, PileButtonHeight, out drawPileLabel);
 
         // 中间：手牌区域。手牌按钮都生成在这里面，按手牌顺序从左到右排开。
         handRow = CreateEmptyRect("HandRow", bottomRow, new Vector2(HandRowWidth, HandRowHeight));
@@ -442,7 +471,7 @@ public class BattleUITest : MonoBehaviour
             endRect.sizeDelta = new Vector2(PileButtonWidth, EndTurnButtonHeight);
         }
 
-        discardPileButton = CreateButton(discardColumn, "弃牌堆", OnDiscardPileClicked, PileButtonWidth, PileButtonHeight, out discardPileLabel);
+        discardPileButton = CreateButton(discardColumn, "弃置程序堆", OnDiscardPileClicked, PileButtonWidth, PileButtonHeight, out discardPileLabel);
     }
 
     /// <summary>
@@ -860,7 +889,7 @@ public class BattleUITest : MonoBehaviour
             // 循环变量每次都会变，所以先把当前序号复制到一个新变量里，按钮的点击回调才会记住自己对应的那一张。
             int capturedIndex = handIndex;
 
-            Button cardButton = CreateButton(handRow, BuildCardLabel(card), () => OnHandCardClicked(capturedIndex), HandButtonWidth, HandButtonHeight, out _);
+            Button cardButton = CreateButton(handRow, BuildCardLabel(card), () => OnHandCardClicked(capturedIndex), HandCardWidth, HandCardHeight, out _);
             handButtons.Add(cardButton);
         }
 
@@ -900,7 +929,7 @@ public class BattleUITest : MonoBehaviour
     {
         if (card == null)
         {
-            return "空牌";
+            return "空程序";
         }
 
         return card.cardName + "\n算力 " + card.computeCost + "  带宽 " + card.bandwidthCost;
@@ -1196,12 +1225,12 @@ public class BattleUITest : MonoBehaviour
     {
         if (drawPileLabel != null)
         {
-            drawPileLabel.text = "抽牌堆\n" + battleManager.drawPile.Count + " 张";
+            drawPileLabel.text = "待抽程序堆\n" + battleManager.drawPile.Count + " 张";
         }
 
         if (discardPileLabel != null)
         {
-            discardPileLabel.text = "弃牌堆\n" + battleManager.discardPile.Count + " 张";
+            discardPileLabel.text = "弃置程序堆\n" + battleManager.discardPile.Count + " 张";
         }
     }
 
@@ -1502,35 +1531,40 @@ public class BattleUITest : MonoBehaviour
     }
 
     /// <summary>
-    /// 把一个怪物的所有意图拼成文字，例如“攻击、防御”。
-    /// 调用时机：BuildEnemyLines 里调用。
+    /// 把一个怪物的所有意图拼成文字，例如“攻击、防御、削弱”。
+    /// 调用时机：BuildEnemyLines 里调用（旧调试文字，实际界面用图标）。
     /// 参数 enemy：要显示的怪物。返回值：用顿号隔开的意图名称。
     /// </summary>
     string BuildEnemyIntentNames(EnemyStatus enemy)
     {
         List<string> names = new List<string>();
-        foreach (EnemyIntent intent in enemy.intentsThisTurn)
+        foreach (EnemyIntentInfo info in enemy.intentsThisTurn)
         {
-            names.Add(GetIntentName(intent));
+            names.Add(GetIntentName(info));
         }
 
         return names.Count > 0 ? string.Join("、", names) : "无";
     }
 
     /// <summary>
-    /// 把怪物的意图类型翻译成中文，方便临时用文字显示。
-    /// 参数 intent：意图类型。返回值：中文名字。
+    /// 把怪物的意图信息翻译成中文，方便临时用文字显示。
+    /// 参数 info：意图信息。返回值：中文名字；强化类按目标区分“强化”（给自己）和“削弱”（给玩家）。
     /// </summary>
-    string GetIntentName(EnemyIntent intent)
+    string GetIntentName(EnemyIntentInfo info)
     {
-        switch (intent)
+        if (info == null)
+        {
+            return "未知";
+        }
+
+        switch (info.intent)
         {
             case EnemyIntent.Attack:
                 return "攻击";
             case EnemyIntent.Defend:
                 return "防御";
             case EnemyIntent.Buff:
-                return "强化";
+                return info.buffTarget == EnemyActionTarget.Player ? "削弱" : "强化";
             default:
                 return "未知";
         }
@@ -1813,16 +1847,20 @@ public class BattleUITest : MonoBehaviour
             }
             else
             {
-                // 数量没变，但意图类型可能变了：逐个更新图标的外观（颜色/图片和文字）。
-                // 只改颜色不改文字的话，防御图标会一直是蓝底“攻”字。
+                // 数量没变，但意图类型或数值档位可能变了：逐个更新图标的外观（颜色/图片、占位字和档位圆点）。
+                // 只改颜色不改档位的话，怪物下一回合伤害变高，图标还是低档的样子。
                 for (int i = 0; i < wantedCount; i++)
                 {
-                    EnemyIntent currentIntent = enemy.intentsThisTurn[i];
+                    EnemyIntentInfo info = enemy.intentsThisTurn[i];
                     Transform iconTransform = intentRow.GetChild(i);
 
                     Image icon = iconTransform.GetComponent<Image>();
-                    Text label = iconTransform.GetComponentInChildren<Text>();
-                    ApplyIntentIconVisual(icon, label, currentIntent);
+                    Text label = iconTransform.Find("Label") != null
+                        ? iconTransform.Find("Label").GetComponent<Text>() : null;
+                    Transform pips = iconTransform.Find("Pips");
+                    Text hitBadge = iconTransform.Find("HitBadge") != null
+                        ? iconTransform.Find("HitBadge").GetComponent<Text>() : null;
+                    ApplyIntentIconVisual(icon, label, pips, hitBadge, info);
                 }
             }
         }
@@ -1867,68 +1905,278 @@ public class BattleUITest : MonoBehaviour
     }
 
     /// <summary>
-    /// 在意图图标行里生成一个意图图标。图标是一个有颜色的小方块，以后有美术时换成图片。
+    /// 在意图图标行里生成一个意图图标。没有美术图片时是一个有颜色的小方块加占位字和底部的档位圆点；以后拖入图片就换成图片。
     /// 调用时机：RefreshEnemySlot 里，意图数量变化时调用。
-    /// 参数 parent：图标放在哪个物体下面。参数 intent：意图类型，决定颜色和文字。
+    /// 参数 parent：图标放在哪个物体下面。参数 info：意图信息（大类、档位、强化目标），决定颜色、占位字和圆点数量。
+    /// 副作用：在 parent 下新增图标物体，里面包含名为“Label”的占位文字和名为“Pips”的档位圆点容器。
     /// </summary>
-    void CreateIntentIcon(Transform parent, EnemyIntent intent)
+    void CreateIntentIcon(Transform parent, EnemyIntentInfo info)
     {
-        GameObject iconObject = new GameObject("IntentIcon_" + intent, typeof(RectTransform), typeof(Image));
+        string iconName = info != null ? "IntentIcon_" + info.intent : "IntentIcon_Unknown";
+        GameObject iconObject = new GameObject(iconName, typeof(RectTransform), typeof(Image));
         iconObject.transform.SetParent(parent, false);
 
         RectTransform rect = iconObject.GetComponent<RectTransform>();
         rect.sizeDelta = new Vector2(EnemyIntentSize, EnemyIntentSize);
 
         Image image = iconObject.GetComponent<Image>();
-        ApplyIntentIconVisual(image, null, intent);
 
         // 占位文字：有美术图片时不显示，没有图片时在方块中间写一个字，方便测试阶段辨认。
+        // 物体名字固定叫“Label”，刷新时靠这个名字找到它，不会和图标里的其他文字混淆。
         Text label = CreateText(iconObject.transform, "", 20, TextAnchor.MiddleCenter);
+        label.gameObject.name = "Label";
         StretchInside(label.rectTransform);
         label.color = Color.black;
-        ApplyIntentIconVisual(image, label, intent);
+
+        // 档位圆点容器：没有美术图片时，底部用小圆点的个数表示低/中/高档（不显示数字）；有美术图片时整个容器隐藏。
+        RectTransform pips = CreateEmptyRect("Pips", iconObject.transform, new Vector2(EnemyIntentSize, IntentPipSize));
+        pips.anchorMin = new Vector2(0.5f, 0f);
+        pips.anchorMax = new Vector2(0.5f, 0f);
+        pips.pivot = new Vector2(0.5f, 0f);
+        pips.anchoredPosition = new Vector2(0f, IntentPipBottomMargin);
+
+        // 多段攻击段数角标：设计者要求多段攻击时在意图上用“×段数”标出攻击段数（例如 ×3），
+        // 这个角标和是否拖入美术图无关，只要多段攻击就显示在图标右上角。
+        Text hitBadge = CreateText(iconObject.transform, "", 16, TextAnchor.UpperRight);
+        hitBadge.gameObject.name = "HitBadge";
+        RectTransform badgeRect = hitBadge.rectTransform;
+        badgeRect.anchorMin = new Vector2(1f, 1f);
+        badgeRect.anchorMax = new Vector2(1f, 1f);
+        badgeRect.pivot = new Vector2(1f, 1f);
+        badgeRect.anchoredPosition = new Vector2(-2f, -1f);
+        badgeRect.sizeDelta = new Vector2(46f, 20f);
+        hitBadge.color = Color.white;
+        hitBadge.fontStyle = FontStyle.Bold;
+        hitBadge.horizontalOverflow = HorizontalWrapMode.Overflow;
+        hitBadge.verticalOverflow = VerticalWrapMode.Overflow;
+        hitBadge.raycastTarget = false;
+        // 给白色角标加一圈黑色描边，浅色背景和图片上都看得清。
+        Outline badgeOutline = hitBadge.gameObject.AddComponent<Outline>();
+        badgeOutline.effectColor = Color.black;
+        badgeOutline.effectDistance = new Vector2(1f, -1f);
+        hitBadge.gameObject.SetActive(false);
+
+        // 先预建 3 个圆点（最多就是高档 3 个），刷新时按档位开关显隐，不每帧建新物体。
+        for (int i = 0; i < 3; i++)
+        {
+            GameObject pipObject = new GameObject("Pip" + i, typeof(RectTransform), typeof(Image));
+            pipObject.transform.SetParent(pips, false);
+            RectTransform pipRect = pipObject.GetComponent<RectTransform>();
+            pipRect.anchorMin = new Vector2(0.5f, 0.5f);
+            pipRect.anchorMax = new Vector2(0.5f, 0.5f);
+            pipRect.pivot = new Vector2(0.5f, 0.5f);
+            pipRect.sizeDelta = new Vector2(IntentPipSize, IntentPipSize);
+            Image pipImage = pipObject.GetComponent<Image>();
+            pipImage.color = Color.black;
+            pipImage.raycastTarget = false;
+            pipObject.SetActive(false);
+        }
+
+        ApplyIntentIconVisual(image, label, pips, hitBadge, info);
     }
 
     /// <summary>
-    /// 按意图类型给图标设置外观：有美术图片就显示图片并清空占位文字；没有图片就显示彩色方块加占位字。
-    /// 调用时机：生成图标、以及每帧刷新图标类型变化时都会调用。
-    /// 参数 iconImage：图标的图片组件。参数 label：图标上的占位文字，可以为 null。参数 intent：意图类型。
-    /// 为什么把图片设为可选：测试阶段没有美术资源，用颜色和文字代替；以后导入图片后只要在 Inspector 里拖进去就行。
+    /// 按意图信息给图标设置外观：有对应档位的图片就显示图片并隐藏占位字和圆点；
+    /// 没有图片就显示对应档位颜色的方块、占位字和圆点数量（低 1 个、中 2 个、高 3 个）。
+    /// 多段攻击时还会在右上角显示“×段数”角标（例如 ×3），单段攻击则隐藏角标。
+    /// 调用时机：生成图标、以及每帧刷新图标类型或档位变化时都会调用。
+    /// 参数 iconImage：图标的图片组件。参数 label：图标上的占位文字，可以为 null。
+    /// 参数 pips：档位圆点容器，可以为 null。参数 hitBadge：多段攻击段数角标文字，可以为 null。参数 info：意图信息。
+    /// 为什么不直接显示伤害数字：规则明确要求意图只显示图标、不显示具体伤害数值，所以用颜色深浅和圆点个数表达强弱；
+    /// 只有攻击段数是设计者要求额外标出来的信息，所以单独做成角标。
     /// </summary>
-    void ApplyIntentIconVisual(Image iconImage, Text label, EnemyIntent intent)
+    void ApplyIntentIconVisual(Image iconImage, Text label, Transform pips, Text hitBadge, EnemyIntentInfo info)
     {
-        Sprite sprite = GetIntentSprite(intent);
+        Sprite sprite = GetIntentSprite(info);
 
         if (iconImage != null)
         {
             iconImage.sprite = sprite;
             iconImage.preserveAspect = sprite != null;
-            iconImage.color = sprite != null ? Color.white : GetIntentColor(intent);
+            iconImage.color = sprite != null ? Color.white : GetIntentColor(info);
         }
 
         if (label != null)
         {
-            label.text = sprite != null ? "" : GetIntentShortName(intent);
+            label.text = sprite != null ? "" : GetIntentShortName(info);
+        }
+
+        // 有真实图片时不需要圆点（图片本身已经区分档位）；没有图片时用圆点个数区分档位。
+        ApplyIntentPips(pips, sprite == null ? GetIntentLevelPipCount(info) : 0);
+
+        // 多段攻击角标：攻击意图且段数大于 1 时显示“×段数”，其他情况隐藏。
+        if (hitBadge != null)
+        {
+            bool showHitBadge = info != null && info.intent == EnemyIntent.Attack && info.hitCount > 1;
+            if (showHitBadge)
+            {
+                hitBadge.text = "×" + info.hitCount;
+            }
+            if (hitBadge.gameObject.activeSelf != showHitBadge)
+            {
+                hitBadge.gameObject.SetActive(showHitBadge);
+            }
         }
     }
 
     /// <summary>
-    /// 返回某种意图对应的美术图片。没有拖入图片时返回 null。
-    /// 调用时机：ApplyIntentIconVisual 里调用。
-    /// 参数 intent：意图类型。返回值：拖入的 Sprite，没有则为 null。
+    /// 根据档位开关圆点容器里的圆点，并按个数重新摆放成水平居中。
+    /// 调用时机：ApplyIntentIconVisual 里每次刷新图标外观时调用。
+    /// 参数 pips：圆点容器。参数 count：要显示几个圆点，0 表示全部隐藏（例如强化/未知意图或已有真实图片）。
     /// </summary>
-    Sprite GetIntentSprite(EnemyIntent intent)
+    void ApplyIntentPips(Transform pips, int count)
     {
-        switch (intent)
+        if (pips == null)
+        {
+            return;
+        }
+
+        int visibleCount = Mathf.Clamp(count, 0, pips.childCount);
+        if (visibleCount <= 0)
+        {
+            if (pips.gameObject.activeSelf)
+            {
+                pips.gameObject.SetActive(false);
+            }
+            return;
+        }
+
+        if (!pips.gameObject.activeSelf)
+        {
+            pips.gameObject.SetActive(true);
+        }
+
+        // 让显示出来的圆点整体水平居中：第 1 个在左、第 2 个居中、第 3 个在右。
+        float totalWidth = visibleCount * IntentPipSize + (visibleCount - 1) * IntentPipSpacing;
+        float startX = -totalWidth / 2f + IntentPipSize / 2f;
+
+        for (int i = 0; i < pips.childCount; i++)
+        {
+            bool shouldShow = i < visibleCount;
+            Transform pip = pips.GetChild(i);
+            if (pip.gameObject.activeSelf != shouldShow)
+            {
+                pip.gameObject.SetActive(shouldShow);
+            }
+            if (shouldShow)
+            {
+                RectTransform pipRect = pip as RectTransform;
+                if (pipRect != null)
+                {
+                    pipRect.anchoredPosition = new Vector2(startX + i * (IntentPipSize + IntentPipSpacing), 0f);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// 把意图档位换算成占位圆点的个数：攻击低/中/高 = 1/2/3，防御低/高 = 1/2，其他 = 0。
+    /// 调用时机：ApplyIntentIconVisual 里没有真实图片时调用。
+    /// 参数 info：意图信息，可以为 null（返回 0）。返回值：圆点个数 0~3。
+    /// </summary>
+    int GetIntentLevelPipCount(EnemyIntentInfo info)
+    {
+        if (info == null)
+        {
+            return 0;
+        }
+
+        if (info.intent == EnemyIntent.Attack)
+        {
+            if (info.level == EnemyIntentLevel.High) return 3;
+            if (info.level == EnemyIntentLevel.Mid) return 2;
+            if (info.level == EnemyIntentLevel.Low) return 1;
+            return 0;
+        }
+
+        if (info.intent == EnemyIntent.Defend)
+        {
+            if (info.level == EnemyIntentLevel.High) return 2;
+            if (info.level == EnemyIntentLevel.Low) return 1;
+            return 0;
+        }
+
+        // 强化正面/负面和未知意图不用圆点区分档位，占位字或图片本身已经能区分。
+        return 0;
+    }
+
+    /// <summary>
+    /// 返回某种意图信息对应的美术图片。没有拖入图片时返回 null。
+    /// 调用时机：ApplyIntentIconVisual 里调用。
+    /// 参数 info：意图信息（含大类、档位、强化目标）。返回值：拖入的 Sprite，没有则为 null。
+    /// 为什么按档位分不同字段：攻击三档、防御两档、强化正面/负面各一张，以后每张图拖进对应字段即可。
+    /// </summary>
+    Sprite GetIntentSprite(EnemyIntentInfo info)
+    {
+        if (info == null)
+        {
+            return unknownIntentSprite;
+        }
+
+        switch (info.intent)
         {
             case EnemyIntent.Attack:
-                return attackIntentSprite;
+                if (info.level == EnemyIntentLevel.High) return attackIntentHighSprite;
+                if (info.level == EnemyIntentLevel.Mid) return attackIntentMidSprite;
+                return attackIntentLowSprite;
             case EnemyIntent.Defend:
-                return defendIntentSprite;
+                return info.level == EnemyIntentLevel.High ? defendIntentHighSprite : defendIntentLowSprite;
             case EnemyIntent.Buff:
-                return buffIntentSprite;
+                return info.buffTarget == EnemyActionTarget.Player ? buffPlayerIntentSprite : buffSelfIntentSprite;
             default:
                 return unknownIntentSprite;
+        }
+    }
+
+    /// <summary>
+    /// 返回意图对应的占位颜色。攻击红（按档位分浅/中/深）、防御蓝（按档位分浅/深）、
+    /// 强化给自己亮黄、削弱玩家暗黄、未知灰。
+    /// 参数 info：意图信息。返回值：颜色。
+    /// 为什么用颜色深浅区分档位：规则要求意图用图标表示、不显示数值，没有美术图时用颜色深浅加圆点是最直观的占位方式。
+    /// </summary>
+    Color GetIntentColor(EnemyIntentInfo info)
+    {
+        if (info == null)
+        {
+            return UnknownIconColor;
+        }
+
+        switch (info.intent)
+        {
+            case EnemyIntent.Attack:
+                if (info.level == EnemyIntentLevel.High) return AttackIconColorHigh;
+                if (info.level == EnemyIntentLevel.Mid) return AttackIconColorMid;
+                return AttackIconColorLow;
+            case EnemyIntent.Defend:
+                return info.level == EnemyIntentLevel.High ? DefendIconColorHigh : DefendIconColorLow;
+            case EnemyIntent.Buff:
+                return info.buffTarget == EnemyActionTarget.Player ? DebuffIconColor : BuffIconColor;
+            default:
+                return UnknownIconColor;
+        }
+    }
+
+    /// <summary>
+    /// 返回意图图标上的一个短字。攻击“攻”、防御“防”、强化给自己“强”、削弱玩家“弱”、未知“?”。
+    /// 参数 info：意图信息。返回值：一个汉字或问号。
+    /// </summary>
+    string GetIntentShortName(EnemyIntentInfo info)
+    {
+        if (info == null)
+        {
+            return "?";
+        }
+
+        switch (info.intent)
+        {
+            case EnemyIntent.Attack:
+                return "攻";
+            case EnemyIntent.Defend:
+                return "防";
+            case EnemyIntent.Buff:
+                return info.buffTarget == EnemyActionTarget.Player ? "弱" : "强";
+            default:
+                return "?";
         }
     }
 
@@ -1962,52 +2210,13 @@ public class BattleUITest : MonoBehaviour
     }
 
     /// <summary>
-    /// 返回意图对应的图标颜色。攻击红、防御蓝、强化黄，未知灰。
-    /// 参数 intent：意图类型。返回值：颜色。
-    /// 为什么用颜色区分：规则要求意图用图标表示、不显示数值，颜色是最直观的区分方式。
-    /// </summary>
-    Color GetIntentColor(EnemyIntent intent)
-    {
-        switch (intent)
-        {
-            case EnemyIntent.Attack:
-                return AttackIconColor;
-            case EnemyIntent.Defend:
-                return DefendIconColor;
-            case EnemyIntent.Buff:
-                return BuffIconColor;
-            default:
-                return UnknownIconColor;
-        }
-    }
-
-    /// <summary>
-    /// 返回意图图标上的一个短字。攻击“攻”、防御“防”、强化“强”、未知“？”。
-    /// 参数 intent：意图类型。返回值：一个汉字或问号。
-    /// </summary>
-    string GetIntentShortName(EnemyIntent intent)
-    {
-        switch (intent)
-        {
-            case EnemyIntent.Attack:
-                return "攻";
-            case EnemyIntent.Defend:
-                return "防";
-            case EnemyIntent.Buff:
-                return "强";
-            default:
-                return "?";
-        }
-    }
-
-    /// <summary>
     /// 点“抽牌堆”按钮，弹出抽牌堆的内容页面。
     /// 调用时机：抽牌堆按钮被点击时，由按钮事件调用。
     /// 没有参数，也没有返回值。副作用：打开弹窗。
     /// </summary>
     void OnDrawPileClicked()
     {
-        ShowPile("抽牌堆", battleManager.drawPile);
+        ShowPile("待抽程序堆", battleManager.drawPile);
     }
 
     /// <summary>
@@ -2017,7 +2226,7 @@ public class BattleUITest : MonoBehaviour
     /// </summary>
     void OnDiscardPileClicked()
     {
-        ShowPile("弃牌堆", battleManager.discardPile);
+        ShowPile("弃置程序堆", battleManager.discardPile);
     }
 
     /// <summary>
@@ -2178,18 +2387,15 @@ public class BattleUITest : MonoBehaviour
     }
 
     /// <summary>
-    /// 决定运行时生成的文字用哪个字体。优先用拖进来的中文字体，没有才用 Unity 自带字体。
-    /// 调用时机：CreateText 和 BindEndTurnButton 里调用。
-    /// 返回值：字体。
+    /// 取运行时生成文字用的统一字体。项目永久规则要求所有文字都用 SIMHEI，
+    /// 所以这里优先检查拖入的 chineseFont 是不是 SIMHEI，不是就交给 GameFonts.GetFont 去场景里找；
+    /// 找不到 SIMHEI 时由 GameFonts 打红色错误日志，不再悄悄退回内置字体而不报错。
+    /// 调用时机：CreateText、CreateFloatingText 和 BindEndTurnButton 里调用。
+    /// 返回值：SIMHEI 字体（极端情况下返回内置字体兜底，但一定伴随错误日志）。
     /// </summary>
     Font GetFontForText()
     {
-        if (chineseFont != null)
-        {
-            return chineseFont;
-        }
-
-        return Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        return GameFonts.GetFont(chineseFont);
     }
 
     /// <summary>

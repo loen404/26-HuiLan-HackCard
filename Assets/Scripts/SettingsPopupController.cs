@@ -295,7 +295,8 @@ public class SettingsPopupController : MonoBehaviour
         textObject.transform.SetParent(parent, false);
 
         Text text = textObject.AddComponent<Text>();
-        text.font = font;
+        // 项目永久规则：所有文字统一使用 SIMHEI 字体，交给 GameFonts 兜底检查。
+        text.font = GameFonts.GetFont(font);
         text.text = content;
         text.fontSize = fontSize;
         text.alignment = alignment;

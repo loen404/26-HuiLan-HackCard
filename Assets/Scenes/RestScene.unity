@@ -517,14 +517,14 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 0.08, g: 0.1, b: 0.14, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 0}
+  m_Sprite: {fileID: 21300000, guid: 5d06318f36120764583940c9e17a7d01, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -1015,7 +1015,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   Credits: 0
   Deck: []
+  programPool:
+  - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
+  - {fileID: 11400000, guid: 326c3e3e5aa83014e962597bfa7a1924, type: 2}
+  - {fileID: 11400000, guid: b7c1e2f3a4d54e6f8a9b0c1d2e3f4a5b, type: 2}
+  - {fileID: 11400000, guid: c8d2f3a4b5e64f7a9b0c1d2e3f4a5b6c, type: 2}
+  - {fileID: 11400000, guid: 64af7a2f2cac7b04f823ef1d8c38a74c, type: 2}
+  - {fileID: 11400000, guid: 23083f67ac615ca49830af6ef9d9342a, type: 2}
   Hardwares: []
+  equipmentPool: []
   startingDeck:
   - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}
   - {fileID: 11400000, guid: c46eee85da49eb94db48b34da544a5e0, type: 2}

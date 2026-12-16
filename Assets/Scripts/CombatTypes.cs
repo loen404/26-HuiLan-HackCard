@@ -53,6 +53,72 @@ public enum EnemyActionTarget
 }
 
 /// <summary>
+/// 意图图标的数值档位。规则要求不显示数字，只用图标细微差别区分强弱。
+/// None 表示不需要分档（例如未知意图）；Low 低档、Mid 中档、High 高档。
+/// </summary>
+public enum EnemyIntentLevel
+{
+    None,  // 不分档，例如未知意图
+    Low,   // 低档
+    Mid,   // 中档
+    High   // 高档
+}
+
+/// <summary>
+/// 界面上显示的一个怪物意图。BattleManager 在进入出牌阶段时把怪物本回合的行动整理成这个结构，
+/// 界面只读它来画图标：用 intent 决定攻击/防御/强化/未知，用 level 决定同种意图的细微差别，
+/// 用 buffTarget 区分“强化自己”和“削弱玩家”。
+/// 为什么要把分档结果提前算好：界面不该自己判断规则，数值怎么分档统一放在 EnemyIntentRules 里，改规则只改一处。
+/// </summary>
+public class EnemyIntentInfo
+{
+    public EnemyIntent intent = EnemyIntent.Attack;       // 意图大类：攻击/防御/强化/未知
+    public int value = 0;                                 // 攻击：单段伤害（用来分档）；防御：总护盾；其他暂不使用
+    public int hitCount = 1;                              // 仅攻击用：这一回合该类攻击的总段数。多段攻击时界面显示“X段数”
+    public EnemyActionTarget buffTarget = EnemyActionTarget.Self; // 仅强化意图用：区分正面强化（给自己）和负面削弱（给玩家）
+    public EnemyIntentLevel level = EnemyIntentLevel.None; // 数值档位，决定图标用低/中/高档的占位颜色和圆点数量
+}
+
+/// <summary>
+/// 意图数值分档规则。只做纯计算，不碰任何游戏状态，方便界面和测试共用。
+/// 规则（设计者已确认）：
+///   攻击：1~9 低档，10~19 中档，20 及以上高档；
+///   防御：1~9 低档，10 及以上高档；
+///   强化：不分数值档位，只用 buffTarget 区分正面/负面。
+/// </summary>
+public static class EnemyIntentRules
+{
+    /// <summary>
+    /// 把攻击总伤害换算成档位。
+    /// 调用时机：BattleManager 整理怪物意图、或测试检查分档时调用。
+    /// 参数 damage：这一回合该类攻击的总伤害（多次攻击已经加在一起）。返回值：Low / Mid / High。
+    /// 为什么小于等于 9 都算低档：规则写的是 1~9 低档，0 或负数属于异常数据，归到低档不会让图标消失。
+    /// </summary>
+    public static EnemyIntentLevel GetAttackLevel(int damage)
+    {
+        if (damage >= 20)
+        {
+            return EnemyIntentLevel.High;
+        }
+        if (damage >= 10)
+        {
+            return EnemyIntentLevel.Mid;
+        }
+        return EnemyIntentLevel.Low;
+    }
+
+    /// <summary>
+    /// 把防御总护盾换算成档位。
+    /// 调用时机：BattleManager 整理怪物意图、或测试检查分档时调用。
+    /// 参数 shield：这一回合该类防御的总护盾。返回值：Low / High。
+    /// </summary>
+    public static EnemyIntentLevel GetDefendLevel(int shield)
+    {
+        return shield >= 10 ? EnemyIntentLevel.High : EnemyIntentLevel.Low;
+    }
+}
+
+/// <summary>
 /// buff 的种类。
 /// </summary>
 public enum BuffType

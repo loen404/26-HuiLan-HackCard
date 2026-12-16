@@ -18,14 +18,14 @@ public class CardData : ScriptableObject
 {
     [Header("基础信息")]
 
-    [Tooltip("显示给玩家看的卡牌名字，例如“端口扫描”。")]
-    public string cardName = "新卡牌";
+    [Tooltip("显示给玩家看的程序名字，例如“端口扫描”。")]
+    public string cardName = "新程序";
 
     [TextArea(2, 5)]
     [Tooltip("显示给玩家看的效果说明。")]
     public string description = "";
 
-    [Tooltip("卡牌品质。普通是白卡，稀有是蓝卡，传说是金卡。新建卡牌时默认是普通。")]
+    [Tooltip("卡牌品质（内部叫白卡/蓝卡/金卡；玩家界面显示为低级程序/中级程序/高级程序）。新建卡牌时默认是普通。")]
     public CardRarity rarity = CardRarity.Common;
 
     [Header("打出消耗")]

@@ -121,7 +121,8 @@ public class RewardSelectionController : MonoBehaviour
         {
             CardData card = currentPool.cardOptions[optionIndex];
             GameManager.Instance.Deck.Add(card);
-            Debug.Log("获得卡牌：" + card.cardName);
+            // 玩家可见文案按命名规则把“卡牌”叫“程序”，日志也跟着叫程序。
+            Debug.Log("获得程序：" + card.cardName);
         }
         else
         {

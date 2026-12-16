@@ -24,6 +24,15 @@ public class SectorSettings
     [Tooltip("未知事件的权重。")]
     public int eventWeight;
 
+    [Tooltip("事件节点内部抽出“普通事件”的权重。和下面两个权重相加应为 100。这份分类只在开发内部使用，不显示给玩家。")]
+    public int normalEventWeight = 80;
+
+    [Tooltip("事件节点内部抽出“高风险事件”的权重（只在开发内部使用，不显示给玩家）。")]
+    public int highRiskEventWeight = 10;
+
+    [Tooltip("事件节点内部抽出“高收益事件”的权重（只在开发内部使用，不显示给玩家）。")]
+    public int highRewardEventWeight = 10;
+
     [Tooltip("休息区的权重。开头保护的层会把它当作 0，该层不会抽到休息。")]
     public int restWeight;
 
@@ -90,6 +99,9 @@ public class MapGenerator : MonoBehaviour
         battleWeight = 55,
         eliteWeight = 10,
         eventWeight = 25,
+        normalEventWeight = 80,
+        highRiskEventWeight = 10,
+        highRewardEventWeight = 10,
         restWeight = 10,
         minRestCount = 1,
         maxRestCount = 1,
@@ -109,6 +121,9 @@ public class MapGenerator : MonoBehaviour
         battleWeight = 45,
         eliteWeight = 20,
         eventWeight = 20,
+        normalEventWeight = 60,
+        highRiskEventWeight = 20,
+        highRewardEventWeight = 20,
         restWeight = 15,
         minRestCount = 2,
         maxRestCount = 3,
@@ -128,6 +143,9 @@ public class MapGenerator : MonoBehaviour
         battleWeight = 40,
         eliteWeight = 25,
         eventWeight = 20,
+        normalEventWeight = 50,
+        highRiskEventWeight = 25,
+        highRewardEventWeight = 25,
         restWeight = 15,
         minRestCount = 2,
         maxRestCount = 3,
@@ -403,11 +421,132 @@ public class MapGenerator : MonoBehaviour
             }
             previousFloorHadRest = currentFloorHasRest;
 
-            sectorNodes.Add(new MapNode(leftType, sectorNumber, floorInSector, 0));
-            sectorNodes.Add(new MapNode(rightType, sectorNumber, floorInSector, 1));
+            // 事件节点：在地图生成时就把内部层级随机好并写进节点，之后进入事件只读不改，
+            // 这样“暂时退出再继续游戏”回到事件时层级不会变，符合奖池固定不刷新的设计原则。
+            // 一区第 1 层的固定事件强制为普通事件，避免开局第一次就撞上高风险或高收益，破坏新手引导。
+            MapNode leftNode = new MapNode(leftType, sectorNumber, floorInSector, 0);
+            MapNode rightNode = new MapNode(rightType, sectorNumber, floorInSector, 1);
+            AssignEventTier(leftNode, settings);
+            AssignEventTier(rightNode, settings);
+            sectorNodes.Add(leftNode);
+            sectorNodes.Add(rightNode);
         }
 
+        // 整个区域的事件层级都定好后，再给每个事件节点抽一个具体事件编号（同区域同档不重复，池子不够才允许重复）。
+        // 放在区域生成最后统一抽：这样能看到本区域已经用过哪些事件，保证同一区域内的事件内容不重复。
+        AssignEventIds(sectorNodes);
+
         return sectorNodes;
+    }
+
+    /// <summary>
+    /// 给一个区域里所有事件节点抽好具体事件编号，写进 node.eventId。
+    /// 调用时机：CreateSectorOnce 在区域节点全部生成后调用一次。
+    /// 参数 sectorNodes：这个区域的节点列表。副作用：修改其中事件节点的 eventId。
+    /// 规则：同一区域内尽量不重复（同一个事件编号只用一次）；如果某个层级的事件池已经用完，才允许在这个层级里重复抽。
+    /// 不同区域之间允许重复（池子只有 16 个，而三个区域可能有 20 多个事件节点）。
+    /// 为什么在这里抽而不是进入事件时再抽：地图生成时就定好并写进 MapNode，暂时退出再继续游戏时不会重新抽，
+    /// 也不会因为随机导致“地图上两个事件是同一个”。
+    /// </summary>
+    void AssignEventIds(List<MapNode> sectorNodes)
+    {
+        if (sectorNodes == null)
+        {
+            return;
+        }
+
+        // 记录本区域已经用过的事件编号。
+        HashSet<string> usedIds = new HashSet<string>();
+
+        foreach (MapNode node in sectorNodes)
+        {
+            if (node == null || node.type != NodeType.Event)
+            {
+                continue;
+            }
+
+            List<EventDefinition> pool = EventCatalog.GetEventsByTier(node.eventTier);
+            if (pool == null || pool.Count == 0)
+            {
+                node.eventId = "";
+                continue;
+            }
+
+            // 先挑本区域还没用过的事件。
+            List<EventDefinition> available = new List<EventDefinition>();
+            foreach (EventDefinition definition in pool)
+            {
+                if (definition != null && !usedIds.Contains(definition.id))
+                {
+                    available.Add(definition);
+                }
+            }
+
+            // 池子用完了就退回到整个层级池里抽（允许重复）。
+            List<EventDefinition> candidates = available.Count > 0 ? available : pool;
+            EventDefinition picked = candidates[Random.Range(0, candidates.Count)];
+            node.eventId = picked.id;
+            usedIds.Add(picked.id);
+        }
+    }
+
+    /// <summary>
+    /// 给一个事件节点随机（或强制）内部层级并写进 node.eventTier。
+    /// 调用时机：CreateSectorOnce 每生成一层左右两个节点后，对每个节点调用一次。
+    /// 参数 node：刚创建好的节点（非事件节点会被直接跳过，eventTier 保持默认 Normal）。
+    /// 参数 settings：这个区域的设置（三档事件权重）。
+    /// 副作用：修改 node.eventTier。非事件节点不做任何处理。
+    /// 为什么一区第 1 层要强制普通：设计者要求新手区第一个事件一定是普通事件，避免开局就出高风险/高收益。
+    /// </summary>
+    void AssignEventTier(MapNode node, SectorSettings settings)
+    {
+        if (node == null || node.type != NodeType.Event)
+        {
+            return;
+        }
+
+        // 一区第 1 层的固定事件强制普通。
+        if (node.sector == 1 && node.floorInSector == 1)
+        {
+            node.eventTier = EventTier.Normal;
+            return;
+        }
+
+        node.eventTier = RollEventTier(settings);
+    }
+
+    /// <summary>
+    /// 按区域的三档权重随机一个事件层级。
+    /// 调用时机：AssignEventTier 里需要随机时调用。
+    /// 参数 settings：区域设置（normalEventWeight / highRiskEventWeight / highRewardEventWeight）。
+    /// 返回值：抽中的层级。
+    /// 为什么三个权重都按总和算：它们不一定要严格等于 100，总和为 0 时退回普通事件，避免除零或抽不出东西。
+    /// </summary>
+    EventTier RollEventTier(SectorSettings settings)
+    {
+        int normalWeight = Mathf.Max(0, settings.normalEventWeight);
+        int highRiskWeight = Mathf.Max(0, settings.highRiskEventWeight);
+        int highRewardWeight = Mathf.Max(0, settings.highRewardEventWeight);
+        int totalWeight = normalWeight + highRiskWeight + highRewardWeight;
+
+        if (totalWeight <= 0)
+        {
+            return EventTier.Normal;
+        }
+
+        int roll = Random.Range(0, totalWeight);
+        if (roll < normalWeight)
+        {
+            return EventTier.Normal;
+        }
+
+        roll -= normalWeight;
+        if (roll < highRiskWeight)
+        {
+            return EventTier.HighRisk;
+        }
+
+        return EventTier.HighReward;
     }
 
     /// <summary>
@@ -573,6 +712,10 @@ public class MapGenerator : MonoBehaviour
         int eventCount = 0;
         int guaranteedRangeRestCount = 0;
 
+        // 按层级统计事件节点数量、记录用过的编号，用来校验“同一区域的事件内容尽量不重复”。
+        Dictionary<EventTier, int> eventTierCounts = new Dictionary<EventTier, int>();
+        HashSet<string> seenEventIds = new HashSet<string>();
+
         // 每层的节点类型收集起来，方便逐层检查。
         Dictionary<int, NodeType> leftByFloor = new Dictionary<int, NodeType>();
         Dictionary<int, NodeType> rightByFloor = new Dictionary<int, NodeType>();
@@ -599,6 +742,43 @@ public class MapGenerator : MonoBehaviour
             if (node.type == NodeType.Elite) eliteCount++;
             if (node.type == NodeType.Battle) battleCount++;
             if (node.type == NodeType.Event) eventCount++;
+
+            // 规则 10：一区第 1 层的固定事件节点必须是普通事件层级，避免新手第一个事件就出高风险/高收益。
+            // 层级是生成时已经随机好写进节点的，这里只做校验；不满足就让外层重抽整个区域，保证存进 MapNode 的结果一定合规。
+            if (node.type == NodeType.Event
+                && node.sector == 1
+                && node.floorInSector == 1
+                && node.eventTier != EventTier.Normal)
+            {
+                return false;
+            }
+
+            // 规则 11：事件节点必须已经抽好具体事件编号，而且编号存在、层级和节点上的 eventTier 一致。
+            if (node.type == NodeType.Event)
+            {
+                EventDefinition definition = EventCatalog.GetById(node.eventId);
+                if (definition == null || definition.tier != node.eventTier)
+                {
+                    return false;
+                }
+
+                // 统计各层级事件数量，并检查重复。
+                int tierCount;
+                eventTierCounts.TryGetValue(node.eventTier, out tierCount);
+                eventTierCounts[node.eventTier] = tierCount + 1;
+
+                // 如果同一个编号在这个区域里已经出现过，只有当这个层级的事件池数量少于本区域该层级的事件数量时才允许（池子不够）。
+                if (seenEventIds.Contains(node.eventId))
+                {
+                    List<EventDefinition> tierPool = EventCatalog.GetEventsByTier(node.eventTier);
+                    int countForThisTier = eventTierCounts[node.eventTier];
+                    if (countForThisTier <= tierPool.Count)
+                    {
+                        return false;
+                    }
+                }
+                seenEventIds.Add(node.eventId);
+            }
 
             if (settings.guaranteedRestMinFloor > 0
                 && node.type == NodeType.Rest
@@ -767,11 +947,11 @@ public class MapGenerator : MonoBehaviour
 
                     if (node.lane == 0)
                     {
-                        leftName = node.type.ToString();
+                        leftName = FormatNodeForLog(node);
                     }
                     else
                     {
-                        rightName = node.type.ToString();
+                        rightName = FormatNodeForLog(node);
                     }
                 }
 
@@ -781,5 +961,26 @@ public class MapGenerator : MonoBehaviour
             typeNames.Add("Boss");
             Debug.Log("Sector " + sectorNumber + ": [" + string.Join(", ", typeNames) + "]");
         }
+    }
+
+    /// <summary>
+    /// 把节点转成控制台打印用的短文字。事件节点额外带上内部层级，方便开发时核对随机结果。
+    /// 调用时机：PrintMapToConsole 里打印地图时调用。
+    /// 参数 node：要打印的节点。返回值：例如“Battle”或“Event(HighRisk)”。
+    /// 为什么只在控制台日志里带层级：层级只是内部开发分类，玩家界面上不显示。
+    /// </summary>
+    string FormatNodeForLog(MapNode node)
+    {
+        if (node == null)
+        {
+            return "?";
+        }
+
+        if (node.type == NodeType.Event)
+        {
+            return "Event(" + node.eventTier + ":" + node.eventId + ")";
+        }
+
+        return node.type.ToString();
     }
 }

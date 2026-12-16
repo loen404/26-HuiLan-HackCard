@@ -6,7 +6,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 编辑器菜单工具。点击顶部菜单 Tools/搭建共享功能行，会做三件事：
-/// 1. 生成共享功能行预制体 Assets/Prefabs/TopBar.prefab（顶端 80px 高的不透明深色横条，左侧位置文字，右侧“设置”“背包”按钮）。
+/// 1. 生成共享功能行预制体 Assets/Prefabs/TopBar.prefab（顶端 80px 高的不透明深色横条，左侧位置文字、生命、红色警戒值、浅黄色信用点，右侧“设置”“背包”按钮）。
 /// 2. 把功能行放进 MapScene（挂在 MapCanvas 下，showMapProgress 勾选，按地图当前可进入层数显示），并把地图 ScrollView 整体下移 40px 避让顶栏。
 /// 3. 把功能行放进 BattleScene（挂在 Canvas 下，最后渲染保证盖在奖励面板上面），把左上角玩家三条数值文字和旧的敌人血量文字一起下移 80px 避让顶栏，
 ///    并把 BattleUITest.topBar 引用接好（失败/通关弹窗显示时用它把功能行藏起来）。
@@ -50,6 +50,12 @@ public static class TopBarBuilder
     // 文字颜色：位置和按钮文字都用白色。
     private static readonly Color TextColor = Color.white;
 
+    // 警戒文字颜色：用红色突出显示“警戒”这个风险数值，方便玩家一眼看到。
+    private static readonly Color ThreatTextColor = new Color(1f, 0.25f, 0.25f, 1f);
+
+    // 信用点文字颜色：用浅黄色，和红色警戒、白色生命区分开，所有界面（含战斗）都显示。
+    private static readonly Color CreditTextColor = new Color(1f, 0.95f, 0.55f, 1f);
+
     // 地图 ScrollView 下移的距离。顶栏 80px 高，ScrollView 高 900、原来上下各留 90，
     // 下移 40px 后顶部留出 130、底部留 50，既不压在顶栏下面，也不会跑出屏幕。
     private const float MapScrollDownOffset = 40f;
@@ -72,11 +78,7 @@ public static class TopBarBuilder
             return;
         }
 
-        Font chineseFont = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
-        if (chineseFont == null)
-        {
-            Debug.LogWarning("没有找到中文字体 " + FontPath + "，功能行文字会用默认字体，中文可能显示成方块。");
-        }
+        Font chineseFont = GameFontEditor.LoadSimHei();
 
         // 第一步：重建 TopBar 预制体。
         GameObject prefab = RebuildTopBarPrefab(chineseFont);
@@ -141,6 +143,36 @@ public static class TopBarBuilder
         locationRect.sizeDelta = new Vector2(560f, 0f);
         locationText.color = TextColor;
 
+        // 顶栏生命文字：放在位置文字右边，非战斗界面显示“生命 当前 / 上限”，战斗界面通过 showHealth=false 隐藏。
+        Text healthText = CreateText("HealthText", root.transform, "生命 75 / 75", chineseFont, 28, TextAnchor.MiddleLeft);
+        RectTransform healthRect = healthText.rectTransform;
+        healthRect.anchorMin = new Vector2(0f, 0f);
+        healthRect.anchorMax = new Vector2(0f, 1f);
+        healthRect.pivot = new Vector2(0f, 0.5f);
+        healthRect.anchoredPosition = new Vector2(300f, 0f);
+        healthRect.sizeDelta = new Vector2(400f, 0f);
+        healthText.color = TextColor;
+
+        // 顶栏警戒文字：放在生命文字右边，非战斗界面和战斗界面都显示“警戒 当前 / 100”，用红色突出显示风险。
+        Text threatText = CreateText("ThreatText", root.transform, "警戒 0 / 100", chineseFont, 28, TextAnchor.MiddleLeft);
+        RectTransform threatRect = threatText.rectTransform;
+        threatRect.anchorMin = new Vector2(0f, 0f);
+        threatRect.anchorMax = new Vector2(0f, 1f);
+        threatRect.pivot = new Vector2(0f, 0.5f);
+        threatRect.anchoredPosition = new Vector2(640f, 0f);
+        threatRect.sizeDelta = new Vector2(400f, 0f);
+        threatText.color = ThreatTextColor;
+
+        // 顶栏信用点文字：放在警戒文字右边，所有界面（含战斗界面）都显示“信用点 当前值”，用浅黄色区分。
+        Text creditText = CreateText("CreditText", root.transform, "信用点 0", chineseFont, 28, TextAnchor.MiddleLeft);
+        RectTransform creditRect = creditText.rectTransform;
+        creditRect.anchorMin = new Vector2(0f, 0f);
+        creditRect.anchorMax = new Vector2(0f, 1f);
+        creditRect.pivot = new Vector2(0f, 0.5f);
+        creditRect.anchoredPosition = new Vector2(940f, 0f);
+        creditRect.sizeDelta = new Vector2(400f, 0f);
+        creditText.color = CreditTextColor;
+
         // 右侧按钮。先算好背包按钮位置，再往左推一个按钮宽度加间距就是设置按钮的位置。
         float backpackX = -ActionButtonRightMargin;
         float settingsX = backpackX - ActionButtonWidth - ActionButtonGap;
@@ -153,6 +185,12 @@ public static class TopBarBuilder
         // 挂上功能行控制器，并把引用全部接好，这样 TopBarController 的 Awake 兜底查找也能对上名字。
         TopBarController controller = root.AddComponent<TopBarController>();
         controller.locationText = locationText;
+        controller.healthText = healthText;
+        controller.showHealth = true;
+        controller.threatText = threatText;
+        controller.showThreat = true;
+        controller.creditText = creditText;
+        controller.showCredit = true;
         controller.settingsButton = settingsButton;
         controller.backpackButton = backpackButton;
         controller.showMapProgress = false; // 默认按 currentNode 显示，地图场景里实例化后再改成 true
@@ -329,6 +367,12 @@ public static class TopBarBuilder
         {
             // 战斗界面显示进入时记下的 currentNode，没有记录时退回地图进度。
             controller.showMapProgress = false;
+            // 战斗界面左上角已经显示完整血量，顶栏不再重复显示血量。
+            controller.showHealth = false;
+            // 警戒值在战斗界面也要显示，所以这里保持 showThreat = true（和预制体默认一致）。
+            controller.showThreat = true;
+            // 信用点同样所有界面都显示（设计者要求战斗界面也不隐藏）。
+            controller.showCredit = true;
             EditorUtility.SetDirty(controller);
         }
 

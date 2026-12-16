@@ -78,20 +78,34 @@ public class BattleManager : MonoBehaviour
 
     [Header("胜利奖励")]
 
-    [Tooltip("程序奖池的卡牌来源。每个程序奖池会从这里随机抽 3 张不重复的卡。")]
+    [Tooltip("程序奖池的程序来源。按区域和战斗类型决定品质后从这里对应品质的池子里抽 3 张不重复的程序。")]
     public List<CardData> allCards = new List<CardData>();
 
     [Tooltip("硬件奖池的装备来源。每个硬件奖池会从这里随机抽 3 件不重复的装备。")]
     public List<EquipmentData> allEquipments = new List<EquipmentData>();
 
-    [Tooltip("本场战斗胜利后生成几个程序奖池。")]
-    public int programPoolCount = 2;
-
-    [Tooltip("本场战斗胜利后生成几个硬件奖池。")]
-    public int hardwarePoolCount = 1;
-
     [Tooltip("奖励主面板，场景里挂着 RewardUIController 的物体。胜利时打开它。")]
     public RewardUIController rewardUI;
+
+    // ===== 战斗胜利奖励数值（设计者 2026-12-17 确认，不要随便改） =====
+
+    // 普通战斗胜利的信用点范围（含两端）。
+    const int NormalBattleCreditMin = 18;
+    const int NormalBattleCreditMax = 28;
+
+    // 精英战斗胜利的信用点范围（含两端）。
+    const int EliteBattleCreditMin = 40;
+    const int EliteBattleCreditMax = 60;
+
+    // 一区、二区 Boss 胜利的信用点范围（含两端）。最终 Boss 直接通关，没有奖励。
+    const int BossBattleCreditMin = 80;
+    const int BossBattleCreditMax = 110;
+
+    // 二区普通战斗每张程序选项抽到低级程序的权重（总权重 100，其余给中级程序）。
+    const int Sector2NormalLowWeight = 80;
+
+    // 三区普通战斗每张程序选项抽到低级程序的权重（总权重 100，其余给中级程序）。
+    const int Sector3NormalLowWeight = 40;
 
     // 手牌上限。规则是硬性上限：任何效果都不能让手牌超过 10 张，超出的牌直接进弃牌堆。
     // 之所以定 10，是因为界面的手牌区一排最多只能放 10 张，超过就排不下了。
@@ -110,6 +124,60 @@ public class BattleManager : MonoBehaviour
     // 每个奖池里有几个可选项，玩家从中三选一。
     const int OptionsPerPool = 3;
 
+    // ===== 战斗类型（用于决定奖励） =====
+
+    /// <summary>
+    /// 当前这场战斗的类型，决定信用点范围、程序奖励品质规则和是否给硬件奖励。
+    /// 普通战斗、精英战斗、区域 Boss（一区/二区）；最终 Boss 打完直接通关，不走奖励面板。
+    /// </summary>
+    public enum BattleKind
+    {
+        Normal, // 普通战斗
+        Elite,  // 精英战斗
+        Boss    // 区域 Boss（一区、二区）
+    }
+
+    /// <summary>
+    /// 读取当前这场战斗的类型。优先看玩家进入战斗时记下的地图节点 currentNode；
+    /// 如果直接打开 BattleScene 测试（currentNode 为空），按普通战斗处理。
+    /// 调用时机：战斗胜利生成奖励时调用。
+    /// 返回值：Normal / Elite / Boss。
+    /// </summary>
+    public BattleKind GetCurrentBattleKind()
+    {
+        if (GameManager.Instance != null && GameManager.Instance.currentNode != null)
+        {
+            NodeType nodeType = GameManager.Instance.currentNode.type;
+            if (nodeType == NodeType.Elite)
+            {
+                return BattleKind.Elite;
+            }
+            if (nodeType == NodeType.Boss)
+            {
+                return BattleKind.Boss;
+            }
+        }
+        return BattleKind.Normal;
+    }
+
+    /// <summary>
+    /// 读取当前这场战斗所在的区域（1~3）。优先看 currentNode.sector，没有节点时退回 GameManager.currentSector。
+    /// 调用时机：生成程序奖励时决定品质规则用。
+    /// 返回值：区域编号 1 到 3。
+    /// </summary>
+    int GetCurrentBattleSector()
+    {
+        if (GameManager.Instance != null)
+        {
+            if (GameManager.Instance.currentNode != null)
+            {
+                return GameManager.Instance.currentNode.sector;
+            }
+            return GameManager.Instance.currentSector;
+        }
+        return 1;
+    }
+
     // 测试兜底数值。只有怪物没有配置行动循环时才会用到，正式怪物数据做好后不会再用。
     const int FallbackAttackDamage = 5;
     const int FallbackShieldGain = 5;
@@ -118,9 +186,9 @@ public class BattleManager : MonoBehaviour
     private int nextSummonOrder = 0;
 
     /// <summary>
-    /// 兼容旧界面用的属性。旧的 EnemyIntentUI 只认一个意图，这里返回第一个存活怪物的意图。
+    /// 兼容旧界面用的属性。旧的 EnemyIntentUI 只认一个意图，这里返回第一个存活怪物的意图类型。
     /// 调用时机：界面每帧读取一次。
-    /// 返回值：第一个怪物本回合的意图；没有怪物时返回攻击。
+    /// 返回值：第一个怪物本回合第一个意图的类型；没有怪物时返回攻击。
     /// 为什么保留：界面改造完成后会删掉这个属性，现在先保证旧界面能编译、能显示。
     /// </summary>
     public EnemyIntent currentIntent
@@ -132,7 +200,7 @@ public class BattleManager : MonoBehaviour
                 return EnemyIntent.Attack;
             }
 
-            return enemies[0].intentsThisTurn[0];
+            return enemies[0].intentsThisTurn[0].intent;
         }
     }
 
@@ -173,6 +241,13 @@ public class BattleManager : MonoBehaviour
         {
             Debug.LogError("BattleManager 还没接上玩家。请在 Inspector 里拖入挂着 PlayerStatus 的物体。");
             return;
+        }
+
+        // 把 GameManager 里跨场景保存的本局生命同步给战斗里的 PlayerStatus，避免每场战斗都从 75 血重新开始。
+        // 战斗中暂时退出再继续时，GameManager 里的血量是“进入这场战斗前”的数值，所以会按进战斗前的血量重开这场战斗。
+        if (GameManager.Instance != null)
+        {
+            GameManager.Instance.ApplyRunHealthToPlayer(player);
         }
 
         RemoveDeadEnemiesFromList();
@@ -953,34 +1028,143 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 从怪物的行动循环里取出它本回合的意图列表。
-    /// 调用时机：PrepareEnemyIntents 里，每个怪物调用一次。
-    /// 参数 enemy：要查询的怪物。返回值：本回合的意图列表，最多两个。
+    /// 从怪物的行动循环里取出它本回合的意图列表，并把同种意图合并、按数值分档。
+    /// 调用时机：PrepareEnemyIntents 里每个怪物调用一次；临时冒烟测试也会直接调用它做检查。
+    /// 参数 enemy：要查询的怪物。返回值：本回合的意图列表，最多两个，每项都带好数值档位、攻击段数和强化目标。
     /// 规则：同一个回合里相同类型的意图合并成一个图标，比如“两次攻击”只显示一个攻击图标。
+    /// 设计者补充：多段攻击的图标按“其中一段的伤害”分档，段数另外在图标上用“X段数”标出，
+    /// 所以合并攻击时 value 记录单段最高伤害、hitCount 记录总段数。
+    /// 强化（Buff）分成“给自己上正面强化”和“给玩家上负面削弱”两种图标，所以按 buffTarget 分开合并。
     /// 为什么没配置循环时用攻击和防御交替：这样即使还没做怪物数据，战斗也能跑起来，方便测试。
     /// </summary>
-    List<EnemyIntent> GetIntentsFromCycle(EnemyStatus enemy)
+    public List<EnemyIntentInfo> GetIntentsFromCycle(EnemyStatus enemy)
     {
-        List<EnemyIntent> intents = new List<EnemyIntent>();
+        List<EnemyIntentInfo> intents = new List<EnemyIntentInfo>();
         List<EnemyActionData> actions = GetCurrentActions(enemy);
 
         if (actions.Count == 0)
         {
             // 测试兜底：偶数回合攻击，奇数回合防御。
-            intents.Add(enemy.cycleIndex % 2 == 0 ? EnemyIntent.Attack : EnemyIntent.Defend);
+            int attackDamage = FallbackAttackDamage + GetBuffStacks(enemy.buffs, BuffType.Strength);
+            intents.Add(new EnemyIntentInfo
+            {
+                intent = EnemyIntent.Attack,
+                value = attackDamage,
+                hitCount = 1,
+                level = EnemyIntentRules.GetAttackLevel(attackDamage)
+            });
             return intents;
         }
 
         foreach (EnemyActionData action in actions)
         {
-            // 同一种意图只留一个，达到两个就不再加了。
-            if (!intents.Contains(action.intent) && intents.Count < 2)
+            if (action == null)
             {
-                intents.Add(action.intent);
+                continue;
+            }
+
+            if (action.intent == EnemyIntent.Attack)
+            {
+                // 多段攻击按“单段伤害”分档，不把总伤害加起来分档。
+                // 和真正执行时一样，单段伤害要加上怪物身上的强化层数；段数用 hitCount 另外记下来显示。
+                int hitCount = Mathf.Max(1, action.hitCount);
+                int singleHitDamage = action.amount + GetBuffStacks(enemy.buffs, BuffType.Strength);
+
+                EnemyIntentInfo existing = FindIntentInfo(intents, EnemyIntent.Attack, EnemyActionTarget.Self);
+                if (existing != null)
+                {
+                    // 同一回合有多条攻击行动时合并成一个图标：段数相加；单段伤害取较高的一段来分档，
+                    // 这样玩家至少能看到最危险的那一段大概在哪个档位。
+                    existing.hitCount += hitCount;
+                    existing.value = Mathf.Max(existing.value, singleHitDamage);
+                    existing.level = EnemyIntentRules.GetAttackLevel(existing.value);
+                }
+                else if (intents.Count < 2)
+                {
+                    intents.Add(new EnemyIntentInfo
+                    {
+                        intent = EnemyIntent.Attack,
+                        value = singleHitDamage,
+                        hitCount = hitCount,
+                        level = EnemyIntentRules.GetAttackLevel(singleHitDamage)
+                    });
+                }
+            }
+            else if (action.intent == EnemyIntent.Defend)
+            {
+                EnemyIntentInfo existing = FindIntentInfo(intents, EnemyIntent.Defend, EnemyActionTarget.Self);
+                if (existing != null)
+                {
+                    existing.value += action.amount;
+                    existing.level = EnemyIntentRules.GetDefendLevel(existing.value);
+                }
+                else if (intents.Count < 2)
+                {
+                    intents.Add(new EnemyIntentInfo
+                    {
+                        intent = EnemyIntent.Defend,
+                        value = action.amount,
+                        level = EnemyIntentRules.GetDefendLevel(action.amount)
+                    });
+                }
+            }
+            else if (action.intent == EnemyIntent.Buff)
+            {
+                // 强化类按 buffTarget 分成正面强化（给自己）和负面削弱（给玩家）两组分别合并；
+                // 同一组的多条 buff 只显示一个图标，因为规则是“多个 buff 算作一个意图”。
+                EnemyIntentInfo existing = FindIntentInfo(intents, EnemyIntent.Buff, action.buffTarget);
+                if (existing != null)
+                {
+                    existing.value += action.amount;
+                    continue;
+                }
+
+                if (intents.Count < 2)
+                {
+                    intents.Add(new EnemyIntentInfo
+                    {
+                        intent = EnemyIntent.Buff,
+                        buffTarget = action.buffTarget,
+                        value = action.amount,
+                        level = EnemyIntentLevel.None
+                    });
+                }
+            }
+            else
+            {
+                // 未知意图：不看数值，也不分档，界面只显示问号。
+                EnemyIntentInfo existing = FindIntentInfo(intents, EnemyIntent.Unknown, EnemyActionTarget.Self);
+                if (existing == null && intents.Count < 2)
+                {
+                    intents.Add(new EnemyIntentInfo
+                    {
+                        intent = EnemyIntent.Unknown,
+                        level = EnemyIntentLevel.None
+                    });
+                }
             }
         }
 
         return intents;
+    }
+
+    /// <summary>
+    /// 在已经整理好的意图列表里找同一种意图，找到就返回那一条，找不到返回 null。
+    /// 调用时机：GetIntentsFromCycle 合并同一回合里多条同类行动时调用。
+    /// 参数 intents：当前已经加入的意图列表。参数 intent：要查找的意图大类。参数 target：强化类用来区分正面/负面的目标。
+    /// 为什么强化要按 target 区分、其他意图不用：强化自己和削弱玩家是两种不同图标，必须分开合并；其他意图没有目标区分。
+    /// </summary>
+    EnemyIntentInfo FindIntentInfo(List<EnemyIntentInfo> intents, EnemyIntent intent, EnemyActionTarget target)
+    {
+        foreach (EnemyIntentInfo info in intents)
+        {
+            if (info.intent == intent && (intent != EnemyIntent.Buff || info.buffTarget == target))
+            {
+                return info;
+            }
+        }
+
+        return null;
     }
 
     /// <summary>
@@ -1029,10 +1213,10 @@ public class BattleManager : MonoBehaviour
         {
             for (int intentIndex = 0; intentIndex < enemies[i].intentsThisTurn.Count; intentIndex++)
             {
-                EnemyIntent intent = enemies[i].intentsThisTurn[intentIndex];
+                EnemyIntentInfo info = enemies[i].intentsThisTurn[intentIndex];
                 string prefix = "第 " + (i + 1) + " 个怪物（意图 " + (intentIndex + 1) + "）";
 
-                switch (intent)
+                switch (info.intent)
                 {
                     case EnemyIntent.Attack:
                         Debug.Log(prefix + "正在准备攻击...");
@@ -1041,7 +1225,9 @@ public class BattleManager : MonoBehaviour
                         Debug.Log(prefix + "正在准备防御...");
                         break;
                     case EnemyIntent.Buff:
-                        Debug.Log(prefix + "正在准备强化...");
+                        // 强化意图分两种：给自己上正面强化，或者给玩家上负面削弱。
+                        Debug.Log(prefix + (info.buffTarget == EnemyActionTarget.Player
+                            ? "正在准备削弱玩家..." : "正在准备强化..."));
                         break;
                     default:
                         Debug.Log(prefix + "的意图未知...");
@@ -1068,7 +1254,23 @@ public class BattleManager : MonoBehaviour
         // 如果这场战斗不是从地图进来的（例如直接打开 BattleScene 测试），pendingMapNode 为空，这里什么都不做。
         if (GameManager.Instance != null)
         {
+            // 警戒值只在战斗胜利时增加：精英胜利 +10，一区/二区 Boss 胜利 +20，普通战斗不加。
+            // 必须在 CompletePendingNode 之前判断战斗类型，因为打完 Boss 后区域会推进， currentNode 也可能变化。
+            // 最终 Boss（currentBattleIsFinalBoss 为 true）打完直接通关，不加警戒。
+            bool willBeFinalBoss = GameManager.Instance.currentBattleIsFinalBoss;
+            if (!willBeFinalBoss)
+            {
+                ApplyVictoryThreat(GetCurrentBattleKind());
+            }
+
             GameManager.Instance.CompletePendingNode();
+
+            // 战斗胜利后把战斗结束时的生命写回本局数据，地图/事件/休息区等非战斗场景都会读取这份血量。
+            // 为什么放在 CompletePendingNode 之后：节点已经算完成，血量也要跟着保存；失败时不走这里，失败会重置整局数据。
+            if (player != null)
+            {
+                GameManager.Instance.SavePlayerHealthAfterBattle(player.CurrentHealth, player.MaxHealth);
+            }
         }
 
         // 只有第三区域的大 Boss 被打败，才进入通关流程，不打开普通奖励面板。
@@ -1100,6 +1302,40 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
+    /// 按战斗类型给本局警戒值加上胜利奖励，并返回实际加了的值。
+    /// 调用时机：战斗胜利时 EnterBattleWin 调用；也可以由测试直接调用验证数值。
+    /// 参数 kind：战斗类型（Normal/Elite/Boss）。
+    /// 返回值：这次增加的警戒值（普通战斗为 0，精英 +10，Boss +20）。
+    /// 副作用：GameManager.Instance.threat 增加（自动夹在 0~100）。
+    /// 为什么最终 Boss 不在这里处理：最终 Boss 打赢直接通关，加警戒没有后续流程会影响，所以由调用方跳过。
+    /// </summary>
+    public int ApplyVictoryThreat(BattleKind kind)
+    {
+        if (GameManager.Instance == null)
+        {
+            return 0;
+        }
+
+        int delta = 0;
+        if (kind == BattleKind.Elite)
+        {
+            delta = GameManager.EliteVictoryThreat;
+        }
+        else if (kind == BattleKind.Boss)
+        {
+            delta = GameManager.BossVictoryThreat;
+        }
+
+        if (delta != 0)
+        {
+            GameManager.Instance.ChangeThreat(delta);
+            Debug.Log("战斗胜利（" + kind + "），警戒值 +" + delta + "，当前警戒值：" + GameManager.Instance.threat);
+        }
+
+        return delta;
+    }
+
+    /// <summary>
     /// 玩家死亡，战斗失败。停在失败状态，不再开始下一回合。
     /// 调用时机：玩家生命归零的任何时刻，由调用方立即调用。
     /// 没有参数，也没有返回值。副作用：状态变为失败。
@@ -1112,29 +1348,246 @@ public class BattleManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 按配置生成本场战斗的全部奖池。程序奖池从 allCards 抽卡，硬件奖池从 allEquipments 抽装备。
-    /// 每个奖池独立抽 3 个选项，生成后就固定下来，之后不会再变。
+    /// 按设计者确认的奖励系统生成本场战斗的全部奖励项：
+    /// - 普通战斗：1 次信用点奖励 + 1 次程序三选一；
+    /// - 一区/二区 Boss：1 次信用点奖励 + 1 次程序三选一（必定全是高级程序）+ 1 次硬件三选一；
+    /// - 硬件奖励只会在 Boss 战胜利后出现。
+    /// 每个奖励项生成后就固定下来，之后不会再变（暂时退出再继续游戏也是同一批）。
     /// 调用时机：战斗胜利时，由 EnterBattleWin 调用。
-    /// 返回值：所有奖池的列表。
+    /// 返回值：所有奖励项（奖池）的列表。
     /// 为什么奖池要固定：如果每次打开面板都重新抽，玩家可以一直刷到想要的卡，奖励就没有意义了。
     /// </summary>
-    List<RewardPool> CreateRewardPools()
+    public List<RewardPool> CreateRewardPools()
     {
         List<RewardPool> rewardPools = new List<RewardPool>();
 
-        for (int programIndex = 0; programIndex < programPoolCount; programIndex++)
-        {
-            List<CardData> cardOptions = PickRandomUniqueItems(allCards, OptionsPerPool);
-            rewardPools.Add(RewardPool.CreateProgramPool(cardOptions));
-        }
+        BattleKind kind = GetCurrentBattleKind();
+        int sector = GetCurrentBattleSector();
 
-        for (int hardwareIndex = 0; hardwareIndex < hardwarePoolCount; hardwareIndex++)
+        // 第 1 项：信用点奖励（直接领取，不进三选一）。金额按战斗类型随机一次后固定。
+        int creditAmount = Random.Range(GetCreditMin(kind), GetCreditMax(kind) + 1);
+        rewardPools.Add(RewardPool.CreateCreditPool(creditAmount));
+
+        // 第 2 项：程序奖励三选一。品质规则按“区域 + 战斗类型”决定。
+        List<CardData> cardOptions = PickProgramRewardCards(kind, sector);
+        rewardPools.Add(RewardPool.CreateProgramPool(cardOptions));
+
+        // 只有区域 Boss（一区、二区）才额外给 1 次硬件三选一。最终 Boss 不会走到这里（直接通关）。
+        if (kind == BattleKind.Boss)
         {
             List<EquipmentData> equipmentOptions = PickRandomUniqueItems(allEquipments, OptionsPerPool);
             rewardPools.Add(RewardPool.CreateHardwarePool(equipmentOptions));
         }
 
         return rewardPools;
+    }
+
+    /// <summary>
+    /// 根据战斗类型返回信用点奖励的最小值。
+    /// 调用时机：CreateRewardPools 里随机信用点金额时调用。
+    /// 参数 kind：战斗类型。返回值：该类型信用点范围的下限。
+    /// </summary>
+    int GetCreditMin(BattleKind kind)
+    {
+        if (kind == BattleKind.Boss)
+        {
+            return BossBattleCreditMin;
+        }
+        if (kind == BattleKind.Elite)
+        {
+            return EliteBattleCreditMin;
+        }
+        return NormalBattleCreditMin;
+    }
+
+    /// <summary>
+    /// 根据战斗类型返回信用点奖励的最大值。
+    /// 调用时机：CreateRewardPools 里随机信用点金额时调用。
+    /// 参数 kind：战斗类型。返回值：该类型信用点范围的上限。
+    /// </summary>
+    int GetCreditMax(BattleKind kind)
+    {
+        if (kind == BattleKind.Boss)
+        {
+            return BossBattleCreditMax;
+        }
+        if (kind == BattleKind.Elite)
+        {
+            return EliteBattleCreditMax;
+        }
+        return NormalBattleCreditMax;
+    }
+
+    /// <summary>
+    /// 按“区域 + 战斗类型”的品质规则，为一次程序三选一抽出 3 张不重复的程序。
+    /// 规则（设计者 2026-12-17 确认）：
+    ///   一区普通：3 张低级程序；一区精英：2 张低级 + 1 张中级；
+    ///   二区普通：每张 80% 低级 / 20% 中级；二区精英：3 张中级；
+    ///   三区普通：每张 40% 低级 / 60% 中级；三区精英：2 张中级 + 1 张高级；
+    ///   一区/二区 Boss：3 张高级程序。
+    /// 调用时机：CreateRewardPools 生成程序奖池时调用。
+    /// 参数 kind：战斗类型；参数 sector：所在区域。
+    /// 返回值：3 个不重复的程序选项（就近候补保证尽量凑够 3 张）。
+    /// 为什么池子不足要候补：第 12 步之前卡池还不完整（比如目前没有中级、高级程序），
+    /// 硬按品质抽会抽不到 3 张，所以某个品质池空了就按“同品质优先、邻近品质其次”的方式补足。
+    /// </summary>
+    public List<CardData> PickProgramRewardCards(BattleKind kind, int sector)
+    {
+        // 先按规则决定 3 个位置各自的品质。
+        List<CardRarity> qualities = new List<CardRarity>();
+        if (kind == BattleKind.Boss)
+        {
+            qualities.Add(CardRarity.Legendary);
+            qualities.Add(CardRarity.Legendary);
+            qualities.Add(CardRarity.Legendary);
+        }
+        else if (sector == 1)
+        {
+            if (kind == BattleKind.Elite)
+            {
+                qualities.Add(CardRarity.Common);
+                qualities.Add(CardRarity.Common);
+                qualities.Add(CardRarity.Rare);
+            }
+            else
+            {
+                qualities.Add(CardRarity.Common);
+                qualities.Add(CardRarity.Common);
+                qualities.Add(CardRarity.Common);
+            }
+        }
+        else if (sector == 2)
+        {
+            if (kind == BattleKind.Elite)
+            {
+                qualities.Add(CardRarity.Rare);
+                qualities.Add(CardRarity.Rare);
+                qualities.Add(CardRarity.Rare);
+            }
+            else
+            {
+                for (int i = 0; i < OptionsPerPool; i++)
+                {
+                    qualities.Add(Random.Range(0, 100) < Sector2NormalLowWeight ? CardRarity.Common : CardRarity.Rare);
+                }
+            }
+        }
+        else
+        {
+            if (kind == BattleKind.Elite)
+            {
+                qualities.Add(CardRarity.Rare);
+                qualities.Add(CardRarity.Rare);
+                qualities.Add(CardRarity.Legendary);
+            }
+            else
+            {
+                for (int i = 0; i < OptionsPerPool; i++)
+                {
+                    qualities.Add(Random.Range(0, 100) < Sector3NormalLowWeight ? CardRarity.Common : CardRarity.Rare);
+                }
+            }
+        }
+
+        // 把 allCards 按品质分桶，方便按品质抽。
+        List<CardData> commonPool = new List<CardData>();
+        List<CardData> rarePool = new List<CardData>();
+        List<CardData> legendaryPool = new List<CardData>();
+        foreach (CardData card in allCards)
+        {
+            if (card == null)
+            {
+                continue;
+            }
+            if (card.rarity == CardRarity.Legendary)
+            {
+                legendaryPool.Add(card);
+            }
+            else if (card.rarity == CardRarity.Rare)
+            {
+                rarePool.Add(card);
+            }
+            else
+            {
+                commonPool.Add(card);
+            }
+        }
+
+        // 已抽出的程序，用来保证 3 个选项不重复。
+        List<CardData> picked = new List<CardData>();
+        // 顺序：先按要求的品质抽；该品质池不够就去别的品质池补。
+        CardRarity[] fallbackOrder = { CardRarity.Common, CardRarity.Rare, CardRarity.Legendary };
+        foreach (CardRarity wanted in qualities)
+        {
+            CardData chosen = PickUnusedFromPool(GetRarityPool(wanted, commonPool, rarePool, legendaryPool), picked);
+            if (chosen == null)
+            {
+                // 要求的品质池不够了：按 低级→中级→高级 的顺序找还有剩的程序补上。
+                foreach (CardRarity fallbackRarity in fallbackOrder)
+                {
+                    chosen = PickUnusedFromPool(GetRarityPool(fallbackRarity, commonPool, rarePool, legendaryPool), picked);
+                    if (chosen != null)
+                    {
+                        break;
+                    }
+                }
+            }
+            if (chosen != null)
+            {
+                picked.Add(chosen);
+            }
+        }
+
+        // 打乱选项顺序，避免“固定二低一中”的固定顺序让玩家觉得死板。
+        for (int i = 0; i < picked.Count; i++)
+        {
+            int swapIndex = Random.Range(i, picked.Count);
+            CardData temp = picked[i];
+            picked[i] = picked[swapIndex];
+            picked[swapIndex] = temp;
+        }
+
+        return picked;
+    }
+
+    /// <summary>
+    /// 根据品质取出对应的程序池。
+    /// 调用时机：PickProgramRewardCards 里按品质抽卡时调用。
+    /// </summary>
+    List<CardData> GetRarityPool(CardRarity rarity, List<CardData> commonPool, List<CardData> rarePool, List<CardData> legendaryPool)
+    {
+        if (rarity == CardRarity.Legendary)
+        {
+            return legendaryPool;
+        }
+        if (rarity == CardRarity.Rare)
+        {
+            return rarePool;
+        }
+        return commonPool;
+    }
+
+    /// <summary>
+    /// 从指定池子里随机挑一个还没被选过的程序。
+    /// 调用时机：PickProgramRewardCards 里为每个位置抽程序时调用。
+    /// 参数 pool：候选池；参数 picked：已经选过的程序（要排除）。
+    /// 返回值：挑中的程序；池子里没有可用的就返回 null。
+    /// </summary>
+    CardData PickUnusedFromPool(List<CardData> pool, List<CardData> picked)
+    {
+        List<CardData> available = new List<CardData>();
+        foreach (CardData card in pool)
+        {
+            if (!picked.Contains(card))
+            {
+                available.Add(card);
+            }
+        }
+        if (available.Count == 0)
+        {
+            return null;
+        }
+        return available[Random.Range(0, available.Count)];
     }
 
     /// <summary>

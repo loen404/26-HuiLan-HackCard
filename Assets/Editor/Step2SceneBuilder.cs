@@ -50,11 +50,7 @@ public static class Step2SceneBuilder
             return;
         }
 
-        Font chineseFont = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
-        if (chineseFont == null)
-        {
-            Debug.LogWarning("没有找到中文字体 " + FontPath + "，界面文字会用默认字体，中文可能显示成方块。");
-        }
+        Font chineseFont = GameFontEditor.LoadSimHei();
 
         // ---- 第 1 步：打开主菜单，加“继续游戏”按钮并接引用 ----
         EditorSceneManager.OpenScene(MainMenuScenePath, OpenSceneMode.Single);

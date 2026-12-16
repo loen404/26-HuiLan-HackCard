@@ -43,13 +43,6 @@ public static class MapSceneBuilder
     // 按钮文字的字号。
     private const int ButtonFontSize = 24;
 
-#if UNITY_2022_2_OR_NEWER
-    // Unity 2022.2 起内置字体改名为 LegacyRuntime.ttf，继续请求 Arial.ttf 会直接抛出异常。
-    private const string BuiltinFontName = "LegacyRuntime.ttf";
-#else
-    private const string BuiltinFontName = "Arial.ttf";
-#endif
-
     /// <summary>
     /// 菜单入口。按顺序搭建：检查旧物体、删除旧物体、画布、滚动区域、按钮模板、保存 Prefab、挂脚本并连线。
     /// </summary>
@@ -297,15 +290,16 @@ public static class MapSceneBuilder
         GameObject textObject = CreateUiObject("Text (Legacy)", buttonObject.transform);
         StretchToParent(textObject.GetComponent<RectTransform>());
 
-        // 使用 Unity 内置字体。这个字体不含中文字形，之后请在 Prefab 里换成中文字体。
-        Font builtinFont = Resources.GetBuiltinResource<Font>(BuiltinFontName);
-        if (builtinFont == null)
+        // 编辑器搭建脚本统一字体：这里使用 GameFontEditor.LoadSimHei() 加载 SIMHEI，不再直接读路径常量。
+        // （保留 FontPath 常量只是为了不改动历史代码；新代码请直接用 GameFontEditor.SimHeiAssetPath。）
+        Font chineseFont = GameFontEditor.LoadSimHei();
+        if (chineseFont == null)
         {
-            Debug.LogError("找不到内置字体 " + BuiltinFontName + "，按钮文字可能不会显示。");
+            Debug.LogError("找不到统一字体 " + GameFontEditor.SimHeiAssetPath + "，按钮文字可能不会显示中文。");
         }
 
         Text label = textObject.AddComponent<Text>();
-        label.font = builtinFont;
+        label.font = chineseFont;
         label.text = "节点";
         label.fontSize = ButtonFontSize;
         label.alignment = TextAnchor.MiddleCenter;

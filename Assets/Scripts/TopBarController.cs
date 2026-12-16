@@ -5,7 +5,9 @@ using UnityEngine.UI;
 /// <summary>
 /// 共享功能行控制器。挂在共享功能行预制体（Assets/Prefabs/TopBar.prefab）的根物体上。
 /// 功能行固定在屏幕最顶端，是一条不透明的深色横条，从左到右分别是：
-/// 当前位置文字（例如“一区 第3层”）、右侧的“设置”按钮和“背包”按钮。
+/// 当前位置文字（例如“一区 第3层”）、玩家生命（“生命 62 / 75”）、警戒值（“警戒 12 / 100”）、
+/// 信用点（“信用点 0”，浅黄色，所有界面都显示）、
+/// 右侧的“设置”按钮和“背包”按钮。
 /// 地图、战斗、奖励、事件、休息这五个界面共用同一个预制体，每个场景里各放一份。
 ///
 /// 和哪些脚本配合：
@@ -26,6 +28,24 @@ public class TopBarController : MonoBehaviour
 
     [Tooltip("各区域的中文名，下标 0 对应区域 1。顺序要和 MapUIController 里的 sectorChineseNames 保持一致。")]
     public string[] sectorChineseNames = { "一区", "二区", "三区" };
+
+    [Tooltip("顶栏上显示玩家生命的文字，例如“生命 62 / 75”。非战斗界面显示，战斗界面隐藏。")]
+    public Text healthText;
+
+    [Tooltip("是否在顶栏显示玩家生命。非战斗界面勾选；战斗场景里左上角已经有血量文字，这里取消勾选避免重复显示。")]
+    public bool showHealth = true;
+
+    [Tooltip("顶栏上显示警戒值的文字，例如“警戒 12 / 100”。非战斗界面和战斗界面都显示，文字用红色突出。")]
+    public Text threatText;
+
+    [Tooltip("是否在顶栏显示警戒值。所有界面都显示（包括战斗界面），一般保持勾选即可。")]
+    public bool showThreat = true;
+
+    [Tooltip("顶栏上显示信用点的文字，例如“信用点 120”。浅黄色，所有界面（包括战斗界面）都显示。")]
+    public Text creditText;
+
+    [Tooltip("是否在顶栏显示信用点。默认勾选，战斗界面也不隐藏，一般保持勾选即可。")]
+    public bool showCredit = true;
 
     [Header("按钮")]
 
@@ -57,6 +77,33 @@ public class TopBarController : MonoBehaviour
             if (found != null)
             {
                 locationText = found.GetComponent<Text>();
+            }
+        }
+
+        if (healthText == null)
+        {
+            Transform found = transform.Find("HealthText");
+            if (found != null)
+            {
+                healthText = found.GetComponent<Text>();
+            }
+        }
+
+        if (threatText == null)
+        {
+            Transform found = transform.Find("ThreatText");
+            if (found != null)
+            {
+                threatText = found.GetComponent<Text>();
+            }
+        }
+
+        if (creditText == null)
+        {
+            Transform found = transform.Find("CreditText");
+            if (found != null)
+            {
+                creditText = found.GetComponent<Text>();
             }
         }
 
@@ -99,16 +146,148 @@ public class TopBarController : MonoBehaviour
         }
 
         RefreshLocationText();
+        RefreshHealthText();
+        RefreshThreatText();
+        RefreshCreditText();
     }
 
     /// <summary>
-    /// 每帧调用一次，刷新当前位置文字。
+    /// 每帧调用一次，刷新当前位置文字、生命文字、警戒文字和信用点文字。
     /// 调用时机：Unity 每帧自动调用。
     /// 没有参数，也没有返回值。只在文字真的变化时才写入，避免无意义地重复刷新 UI。
     /// </summary>
     void Update()
     {
         RefreshLocationText();
+        RefreshHealthText();
+        RefreshThreatText();
+        RefreshCreditText();
+    }
+
+    /// <summary>
+    /// 根据 GameManager 里跨场景保存的本局生命刷新顶栏血量文字，例如“生命 62 / 75”。
+    /// 调用时机：Start 和每帧 Update。
+    /// 没有参数，也没有返回值。副作用：修改 healthText 的文字和显隐。
+    /// 为什么战斗场景不显示：战斗界面左上角已经有“生命：当前 / 上限 护盾：…”的完整数值，顶栏再显示一遍会重复，
+    /// 所以用 showHealth 开关控制，战斗场景实例在 Inspector 里关掉它。
+    /// 为什么没有 GameManager 时显示占位：直接打开场景测试时可能没有全局数据，显示占位而不是报空引用。
+    /// </summary>
+    void RefreshHealthText()
+    {
+        if (healthText == null)
+        {
+            return;
+        }
+
+        bool shouldShow = showHealth;
+        if (healthText.gameObject.activeSelf != shouldShow)
+        {
+            healthText.gameObject.SetActive(shouldShow);
+        }
+
+        if (!shouldShow)
+        {
+            return;
+        }
+
+        string text;
+        if (GameManager.Instance == null)
+        {
+            text = "生命 -- / --";
+        }
+        else
+        {
+            text = "生命 " + GameManager.Instance.playerCurrentHealth + " / " + GameManager.Instance.playerMaxHealth;
+        }
+
+        if (healthText.text != text)
+        {
+            healthText.text = text;
+        }
+    }
+
+    /// <summary>
+    /// 根据 GameManager 里跨场景保存的本局警戒值刷新顶栏警戒文字，例如“警戒 12 / 100”。
+    /// 调用时机：Start 和每帧 Update。
+    /// 没有参数，也没有返回值。副作用：修改 threatText 的文字和显隐。
+    /// 为什么用 showThreat 开关控制：警戒值在地图、事件、休息、奖励和战斗界面都要随时能看到，
+    /// 所以默认显示、所有场景实例都保持勾选；保留这个开关只是为了以后想单独隐藏某个界面时不用改代码。
+    /// 为什么没有 GameManager 时显示占位：直接打开场景测试时可能没有全局数据，显示占位而不是报空引用。
+    /// </summary>
+    void RefreshThreatText()
+    {
+        if (threatText == null)
+        {
+            return;
+        }
+
+        bool shouldShow = showThreat;
+        if (threatText.gameObject.activeSelf != shouldShow)
+        {
+            threatText.gameObject.SetActive(shouldShow);
+        }
+
+        if (!shouldShow)
+        {
+            return;
+        }
+
+        string text;
+        if (GameManager.Instance == null)
+        {
+            text = "警戒 -- / " + GameManager.ThreatMax;
+        }
+        else
+        {
+            text = "警戒 " + GameManager.Instance.threat + " / " + GameManager.ThreatMax;
+        }
+
+        if (threatText.text != text)
+        {
+            threatText.text = text;
+        }
+    }
+
+    /// <summary>
+    /// 根据 GameManager 里跨场景保存的信用点刷新顶栏信用点文字，例如“信用点 120”。
+    /// 调用时机：Start 和每帧 Update。
+    /// 没有参数，也没有返回值。副作用：修改 creditText 的文字和显隐。
+    /// 为什么所有界面都显示（包括战斗界面）：设计者要求战斗中也不隐藏信用点，方便随时看到自己有多少钱；
+    /// 颜色在预制体里已经设成浅黄色，这里只负责改文字。
+    /// 为什么没有 GameManager 时显示占位：直接打开场景测试时可能没有全局数据，显示占位而不是报空引用。
+    /// </summary>
+    void RefreshCreditText()
+    {
+        if (creditText == null)
+        {
+            return;
+        }
+
+        bool shouldShow = showCredit;
+        if (creditText.gameObject.activeSelf != shouldShow)
+        {
+            creditText.gameObject.SetActive(shouldShow);
+        }
+
+        if (!shouldShow)
+        {
+            return;
+        }
+
+        string text;
+        if (GameManager.Instance == null)
+        {
+            text = "信用点 --";
+        }
+        else
+        {
+            text = "信用点 " + GameManager.Instance.Credits;
+        }
+
+        if (creditText.text != text)
+        {
+            creditText.text = text;
+        }
     }
 
     /// <summary>
@@ -191,11 +370,8 @@ public class TopBarController : MonoBehaviour
             canvas = FindObjectOfType<Canvas>();
         }
 
-        Font font = null;
-        if (locationText != null)
-        {
-            font = locationText.font;
-        }
+        // 项目永久规则：所有文字统一用 SIMHEI 字体，统一交给 GameFonts 获取，避免顶栏预制体里字体没换时弹窗跟着用错字体。
+        Font font = GameFonts.GetFont(locationText != null ? locationText.font : null);
 
         SettingsPopupController.Open(canvas, font);
     }
@@ -222,12 +398,8 @@ public class TopBarController : MonoBehaviour
             canvas = FindObjectOfType<Canvas>();
         }
 
-        // 字体沿用顶栏位置文字的字体，保证和其他界面风格一致。
-        Font font = null;
-        if (locationText != null)
-        {
-            font = locationText.font;
-        }
+        // 字体沿用统一中文字体 SIMHEI，交给 GameFonts 保证不会误用旧字体。
+        Font font = GameFonts.GetFont(locationText != null ? locationText.font : null);
 
         BackpackPanelController.Open(canvas, font);
     }

@@ -39,8 +39,9 @@ public class EnemyStatus : MonoBehaviour
 
     // 这个怪物本回合要做的所有意图（界面上最多显示两个图标）。
     // 由 BattleManager 在进入出牌阶段时写入：同一个回合里同一种意图只留一个，比如两次攻击合成一个攻击图标。
+    // 每项是 EnemyIntentInfo，除了意图大类还带着数值档位（低/中/高）和强化目标（强化自己/削弱玩家），界面靠它画图标差别。
     // 放在怪物自己身上，而不是 BattleManager 的平行列表里，这样怪物中途死亡被移除，意图也跟着走，不会错位。
-    public List<EnemyIntent> intentsThisTurn = new List<EnemyIntent>();
+    public List<EnemyIntentInfo> intentsThisTurn = new List<EnemyIntentInfo>();
 
     // 这个怪物已经行动到行动循环的第几个回合。从 0 开始，每执行一次意图就加 1。
     // 同样放在怪物自己身上，避免怪物列表变动后下标对不上。
