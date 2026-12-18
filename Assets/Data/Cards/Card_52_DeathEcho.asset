@@ -1,0 +1,45 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_52_DeathEcho
+  m_EditorClassIdentifier: 
+  cardName: "\u6B7B\u4EA1\u56DE\u54CD"
+  description: "\u672C\u573A\u6218\u6597\u4F60\u7684\u5B50\u7EBF\u7A0B\u6B7B\u4EA1\u65F6\uFF08\u5305\u62EC\u56E0\u8D85\u8FC7\u4E0A\u9650\u88AB\u9876\u6389\u6D88\u5931\u7684\uFF09\uFF0C\u5BF9\u968F\u673A\u654C\u65B9\u5355\u4F4D\u9020\u6210\u7B49\u540C\u4E8E\u8BE5\u5B50\u7EBF\u7A0B\u653B\u51FB\u529B\u7684\u4F24\u5BB3\u3002"
+  rarity: 2
+  computeCost: 0
+  bandwidthCost: 3
+  damage: 0
+  defense: 0
+  targetType: 0
+  effects:
+  - effectType: 35
+    amount: 0
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 02000000
+  selfRetain: 0
+  oneTime: 0
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: b156a85c9b572ee4e9c362888c5d8d6c, type: 3}

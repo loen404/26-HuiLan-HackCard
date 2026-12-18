@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_49_ConcurrentStrike
+  m_EditorClassIdentifier: 
+  cardName: "\u5E76\u53D1\u6253\u51FB"
+  description: "\u5BF9\u4E00\u540D\u654C\u4EBA\u9020\u6210 4 \u70B9\u4F24\u5BB3\uFF1B\u672C\u573A\u6218\u6597\u4F60\u6BCF\u53EC\u5524\u8FC7\u4E00\u4E2A\u5B50\u7EBF\u7A0B\uFF0C\u4F24\u5BB3
+    +2\uFF08\u7D2F\u8BA1\u7EDF\u8BA1\u542B\u5DF2\u6D88\u5931\u7684\uFF09\u3002"
+  rarity: 1
+  computeCost: 1
+  bandwidthCost: 0
+  damage: 0
+  defense: 0
+  targetType: 1
+  effects:
+  - effectType: 0
+    amount: 4
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 2
+    bonusCondition: 4
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 0000000002000000
+  selfRetain: 0
+  oneTime: 0
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: e371a6cd60df233439aa21bb40374b82, type: 3}

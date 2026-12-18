@@ -1,0 +1,24 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f3e65191f357564ba3af115f36de616, type: 3}
+  m_Name: equip_14_shield_deflector
+  m_EditorClassIdentifier: 
+  number: 14
+  equipmentName: "\u62A4\u76FE\u504F\u8F6C\u5668"
+  tier: 1
+  price: 125
+  iconSprite: {fileID: 21300000, guid: 1f384a930ed64c148b60b12c994074db, type: 3}
+  effectType: 14
+  effectText: "\u56DE\u5408\u7ED3\u675F\u65F6\u82E5\u4F60\u6709\u81F3\u5C11 10 \u70B9\u62A4\u76FE\uFF0C\u5BF9\u6240\u6709\u654C\u65B9\u5355\u4F4D\u9020\u6210
+    3 \u70B9\u4F24\u5BB3\uFF1B\u82E5\u573A\u4E0A\u53EA\u5269\u4E00\u4E2A\u654C\u65B9\u5355\u4F4D\uFF0C\u4F24\u5BB3\u7FFB\u500D\uFF086
+    \u70B9\uFF09\u3002"
+  description: "\u628A\u6512\u4E0B\u6765\u7684\u62A4\u76FE\u80FD\u91CF\u5728\u56DE\u5408\u672B\u4E00\u6B21\u6027\u504F\u8F6C\u51FA\u53BB\u3002"

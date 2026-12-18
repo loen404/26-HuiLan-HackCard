@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_44_GuardDaemon
+  m_EditorClassIdentifier: 
+  cardName: "\u5B88\u62A4\u8FDB\u7A0B"
+  description: "\u53EC\u5524\u4E00\u4E2A\u5B50\u7EBF\u7A0B\uFF1A\u653B\u51FB 6\u3001\u751F\u547D
+    8\u3001\u6301\u7EED 3 \u56DE\u5408\u3002"
+  rarity: 0
+  computeCost: 0
+  bandwidthCost: 2
+  damage: 0
+  defense: 0
+  targetType: 0
+  effects:
+  - effectType: 4
+    amount: 6
+    summonHealth: 8
+    summonActions: 3
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 02000000
+  selfRetain: 0
+  oneTime: 0
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: cabaa93c546d60d4bb02bca6a28b73f0, type: 3}

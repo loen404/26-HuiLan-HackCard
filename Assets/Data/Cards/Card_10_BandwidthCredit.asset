@@ -1,0 +1,63 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_10_BandwidthCredit
+  m_EditorClassIdentifier: 
+  cardName: "\u5E26\u5BBD\u4FE1\u8D37"
+  description: "\u7ACB\u5373\u83B7\u5F97\u4E00\u5F20\u5E26\u3010\u4E00\u6B21\u6027\u3011\u7684\u3010\u5E26\u5BBD\u8F6C\u63A5\u3011\uFF0C\u5E76\u4E14\u672C\u573A\u6218\u6597\u6BCF
+    2 \u56DE\u5408\u5F00\u59CB\u65F6\uFF08\u4ECE\u6253\u51FA\u8FD9\u5F20\u7A0B\u5E8F\u7684\u56DE\u5408\u8D77\u7B97\uFF0C\u7B2C
+    X \u56DE\u5408\u6253\u51FA\u5219\u7B2C X+2\u3001X+4\u2026\u56DE\u5408\u5F00\u59CB\u65F6\uFF09\u83B7\u5F97\u4E00\u5F20\u5E26\u3010\u4E00\u6B21\u6027\u3011\u7684\u3010\u5E26\u5BBD\u8F6C\u63A5\u3011\uFF1B\u51C6\u5907\u83B7\u5F97\u65F6\u5982\u679C\u6D3B\u52A8\u7A0B\u5E8F\u5DF2\u6EE1
+    10 \u5F20\uFF0C\u5B83\u76F4\u63A5\u8FDB\u5165\u5F03\u7F6E\u7A0B\u5E8F\u5806\u3002\u3010\u4E00\u6B21\u6027\u3011"
+  rarity: 2
+  computeCost: 2
+  bandwidthCost: 0
+  targetType: 0
+  effects:
+  - effectType: 40
+    amount: 1
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 1
+    everyTurns: 0
+    grantCard: {fileID: 11400000, guid: b55b59e3968866b48a73061151cbd1d8, type: 2}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  - effectType: 40
+    amount: 1
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 1
+    everyTurns: 2
+    grantCard: {fileID: 11400000, guid: b55b59e3968866b48a73061151cbd1d8, type: 2}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 
+  selfRetain: 0
+  oneTime: 1
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: c9597ca6b295740479aeca1ea46d17ce, type: 3}

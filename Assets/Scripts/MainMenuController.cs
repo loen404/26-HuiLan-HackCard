@@ -59,6 +59,14 @@ public class MainMenuController : MonoBehaviour
     /// </summary>
     void Start()
     {
+        // 第 14 步美术接入：在主菜单 Canvas 最底层铺一张全屏主菜单背景图（bg_mainmenu）。
+        Canvas mainCanvas = GetComponentInParent<Canvas>();
+        if (mainCanvas == null)
+        {
+            mainCanvas = FindObjectOfType<Canvas>();
+        }
+        GameBackgrounds.CreateFullScreenBackground(mainCanvas, GameBackgrounds.MainMenu, 0);
+
         BindButton(startButton, OnStartButtonClicked, "开始游戏");
         BindButton(rulesButton, ShowRulesPanel, "规则书");
         BindButton(settingsButton, ShowSettingsPanel, "设置");
@@ -97,6 +105,7 @@ public class MainMenuController : MonoBehaviour
     /// 没有参数，也没有返回值。副作用：加载对应场景。
     /// 为什么按 resumePoint 分发：
     ///   Map / Event → MapScene（Event 会由 MapUIController 自动重新弹出同一个事件面板）；
+    ///   RewardNode → MapScene（MapUIController 会自动重新弹出同一个奖励节点弹窗，奖池不刷新）；
     ///   Battle → BattleScene（重新开始同一个战斗节点）；
     ///   Reward → BattleScene（BattleManager 会恢复奖池并直接打开奖励界面，不再开打）；
     ///   Rest → RestScene。
@@ -123,6 +132,7 @@ public class MainMenuController : MonoBehaviour
                 break;
             case ResumePoint.Map:
             case ResumePoint.Event:
+            case ResumePoint.RewardNode:
             default:
                 SceneManager.LoadScene(MapSceneName);
                 break;
@@ -145,11 +155,10 @@ public class MainMenuController : MonoBehaviour
     }
 
     /// <summary>
-    /// 点击“开始游戏”，先开一局新的卡组，再切换到地图场景。
+    /// 点击“开始游戏”：先弹出开局禁用词条（Ban）选择弹窗，玩家选定一个词条（或选“不禁用”）后再真正开一局。
     /// 调用时机：玩家在主菜单点“开始游戏”按钮时，由按钮事件调用。
-    /// 没有参数，也没有返回值。副作用：GameManager 的卡组被重新填入 10 张基础牌，然后切到 MapScene。
-    /// 为什么没找到 GameManager 就不切场景：没有卡组的局是坏的，战斗里会没有牌可抽。
-    /// 与其静默进入地图，不如现在报错停下来，让问题暴露在开局时。
+    /// 没有参数，也没有返回值。副作用：打开 BanTagPopupController 弹窗。
+    /// 为什么拆成弹窗确认：规则要求“开局只 Ban 一个词条”，需要玩家在进入地图前选定。
     /// </summary>
     void OnStartButtonClicked()
     {
@@ -159,7 +168,37 @@ public class MainMenuController : MonoBehaviour
             return;
         }
 
+        Canvas canvas = GetComponentInParent<Canvas>();
+        if (canvas == null)
+        {
+            canvas = FindObjectOfType<Canvas>();
+        }
+        if (canvas == null)
+        {
+            Debug.LogError("主菜单里找不到 Canvas，无法打开禁用词条选择弹窗。");
+            return;
+        }
+
+        Font font = GameFonts.GetFont(null);
+        BanTagPopupController.Open(canvas, font, OnBanTagConfirmed);
+    }
+
+    /// <summary>
+    /// 开局禁用词条弹窗里玩家确认后的回调：写入禁用词条、开始新一局并切到地图场景。
+    /// 调用时机：BanTagPopupController 里玩家点“确认禁用并开始”或“不禁用，直接开始”后调用。
+    /// 参数 bannedTag：玩家选中的词条；(CardTag)(-1) 表示不禁用。
+    /// 没有参数返回值。副作用：写 GameManager.bannedTag、调用 StartNewRun、加载 MapScene。
+    /// </summary>
+    void OnBanTagConfirmed(CardTag bannedTag)
+    {
+        if (GameManager.Instance == null)
+        {
+            return;
+        }
+
         GameManager.Instance.StartNewRun();
+        GameManager.Instance.SetBannedTag(bannedTag);
+        Debug.Log("开局禁用词条：" + (bannedTag == (CardTag)(-1) ? "不禁用" : bannedTag.ToString()));
         SceneManager.LoadScene(MapSceneName);
     }
 
@@ -169,6 +208,8 @@ public class MainMenuController : MonoBehaviour
     void ShowRulesPanel()
     {
         SetPanelVisible(rulesPanel, true);
+        // 规则书内容改成纯文本并带滚动区域，交给 RulesBookPopup 构建（首次构建之后复用）。
+        RulesBookPopup.Build(rulesPanel);
     }
 
     /// <summary>

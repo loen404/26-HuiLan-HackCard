@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_41_ClusterPayload
+  m_EditorClassIdentifier: 
+  cardName: "\u96C6\u7FA4\u8F7D\u8377"
+  description: "\u5BF9\u6240\u6709\u654C\u65B9\u5355\u4F4D\u9020\u6210 8 \u70B9\u4F24\u5BB3\uFF1B\u5BF9\u62E5\u6709\u8815\u866B\u7684\u654C\u65B9\u5355\u4F4D\u6539\u4E3A\u9020\u6210
+    14 \u70B9\u4F24\u5BB3\u3002"
+  rarity: 1
+  computeCost: 2
+  bandwidthCost: 0
+  damage: 0
+  defense: 0
+  targetType: 2
+  effects:
+  - effectType: 5
+    amount: 8
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 6
+    bonusCondition: 2
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 0000000003000000
+  selfRetain: 0
+  oneTime: 0
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: 42c666bbe18a4404885ad1494932382f, type: 3}

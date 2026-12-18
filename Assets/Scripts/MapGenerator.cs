@@ -9,7 +9,7 @@ using UnityEngine;
 [System.Serializable]
 public class SectorSettings
 {
-    [Tooltip("这个区域一共有多少层，包括最后一层 Boss。普通层每层左右两个节点，Boss 层只有一个节点。")]
+    [Tooltip("这个区域一共有多少层，包括最后一层 Boss。普通层每层左右两个节点，Boss 层只有一个节点；第一、第二区域的第 1 层是单节点奖励层。")]
     public int nodeCount;
 
     [Tooltip("开头有几层只能出普通战斗或未知事件。区域 1 设为 3，其他区域设为 1。第 1 层被固定规则单独处理，不受这个字段影响。")]
@@ -66,15 +66,17 @@ public class SectorSettings
 /// 并把生成好的节点写进 GameManager.mapNodes 跨场景保存。
 ///
 /// 生成规则（设计者已确认）：
+/// 0. 第一、第二区域的第 1 层只有一个奖励节点（Reward）；原来的生成规则整体往后顺延 1 层（第 2 层等于原来的第 1 层，以此类推）；
+///    第三区域没有奖励节点，规则不变。
 /// 1. 第 1 层固定：一区是“普通战斗 + 未知事件”；二区、三区是“休息 + 非休息”，非休息只会是普通战斗或未知事件。
 /// 2. 同一层左右两个节点类型不能相同（同层不能重复）。
 /// 3. 休息不能连续出现：同一层不能两个都是休息；前一层有休息时，下一层两路都不能是休息。
-/// 4. 不能连续三层的所有节点全是普通战斗或精英战斗（Boss 层不算）。
+/// 4. 不能连续三层的所有节点全是普通战斗或精英战斗（Boss 层、奖励层不算）。
 /// 5. 各区休息数量：一区只能 1 个；二区 2~3 个；三区 2~3 个。
 /// 6. 各区精英数量：一区 1~2 个；二区 2~5 个；三区 3~6 个。
 /// 7. 三区除首层休息外，第 6~9 层之间至少再出现一个休息。
 /// 8. 每个区域（除 Boss 层外）至少各出现一个普通战斗、未知事件、精英战斗。
-/// 9. 一区第 2~3 层受开头保护，只出普通战斗或未知事件。
+/// 9. 一区原第 2~3 层（顺延后为第 3~4 层）受开头保护，只出普通战斗或未知事件。
 ///
 /// 做法是“逐层生成 + 当场遵守能当场判断的约束 + 生成完整区域后统一校验，不满足就整区重抽”，
 /// 重抽次数有上限 MaxGenerateAttempts，避免死循环。
@@ -91,10 +93,10 @@ public class MapGenerator : MonoBehaviour
     // 单个区域最多尝试生成多少次。约束比较紧时随机可能连续失败，重抽有限次数就够了，避免卡死游戏。
     const int MaxGenerateAttempts = 2000;
 
-    [Header("区域 1：7 层（含 Boss），前 3 层只出普通战斗或事件，休息只能是 1 个，精英 1~2 个")]
+    [Header("区域 1：8 层（含 Boss），第 1 层为奖励节点，原规则顺延，前 3 个规则层只出普通战斗或事件，休息只能是 1 个，精英 1~2 个")]
     public SectorSettings sector1Settings = new SectorSettings
     {
-        nodeCount = 7,
+        nodeCount = 8,
         safeOpeningNodeCount = 3,
         battleWeight = 55,
         eliteWeight = 10,
@@ -113,10 +115,10 @@ public class MapGenerator : MonoBehaviour
         guaranteedRestMaxFloor = 0
     };
 
-    [Header("区域 2：9 层（含 Boss），休息 2~3 个，精英 2~5 个")]
+    [Header("区域 2：10 层（含 Boss），第 1 层为奖励节点，原规则顺延，休息 2~3 个，精英 2~5 个")]
     public SectorSettings sector2Settings = new SectorSettings
     {
-        nodeCount = 9,
+        nodeCount = 10,
         safeOpeningNodeCount = 1,
         battleWeight = 45,
         eliteWeight = 20,
@@ -285,6 +287,10 @@ public class MapGenerator : MonoBehaviour
         bool previousFloorHadRest = false;    // 上一层是否有休息，用来防止连续两层出现休息
         int consecutiveCombatFloors = 0;      // 连续多少层的所有节点都是普通战斗/精英，到 2 时下一层必须打断
 
+        // 第 10 步奖励节点：第一、第二区域第 1 层只有一个奖励节点（lane 固定为 0）。
+        // 为什么用单独的分支而不是混进左右两路：这一层没有左右分路，只有一个节点，其余层规则整体往后顺延 1 层。
+        bool hasRewardFloor = sectorNumber == 1 || sectorNumber == 2;
+
         for (int floorInSector = 1; floorInSector <= settings.nodeCount; floorInSector++)
         {
             if (floorInSector == settings.nodeCount)
@@ -294,11 +300,23 @@ public class MapGenerator : MonoBehaviour
                 break;
             }
 
+            if (hasRewardFloor && floorInSector == 1)
+            {
+                // 奖励节点层：只生成一个奖励节点，不算休息/精英/战斗层，也不影响后面的连续规则计数。
+                sectorNodes.Add(new MapNode(NodeType.Reward, sectorNumber, floorInSector, 0));
+                continue;
+            }
+
+            // 原来的层号：第一、第二区域因为第 1 层插入了奖励节点，后续所有层顺延 1 层，
+            // 所以“原来的第 1 层”现在是第 2 层，“原来的第 2 层”现在是第 3 层，以此类推。
+            // 第三区域没有奖励节点，层号保持不变。
+            int originalFloor = hasRewardFloor ? floorInSector - 1 : floorInSector;
+
             NodeType leftType;
             NodeType rightType;
 
-            // 第 1 层是固定规则层，按区域直接决定。
-            if (floorInSector == 1)
+            // 原来的第 1 层是固定规则层，按区域直接决定（顺延后：一区/二区是第 2 层，三区仍是第 1 层）。
+            if (originalFloor == 1)
             {
                 if (sectorNumber == 1)
                 {
@@ -348,7 +366,8 @@ public class MapGenerator : MonoBehaviour
             else
             {
                 // 普通层：先算清楚这一层哪些类型允许出现，再分别抽左右两路，并保证左右不同。
-                bool isSafeOpening = floorInSector <= settings.safeOpeningNodeCount;
+                // 开头保护按“原来的层号”判断，顺延后跟着一起往后挪 1 层。
+                bool isSafeOpening = originalFloor <= settings.safeOpeningNodeCount;
 
                 // 如果保底层在下一层，本层不能出休息，否则会和下一层的强制休息连在一起。
                 bool nextFloorIsGuaranteedRest = guaranteedRestFloor > 0 && floorInSector == guaranteedRestFloor - 1;
@@ -505,8 +524,9 @@ public class MapGenerator : MonoBehaviour
             return;
         }
 
-        // 一区第 1 层的固定事件强制普通。
-        if (node.sector == 1 && node.floorInSector == 1)
+        // 一区原来的第 1 层（顺延后现在是第 2 层）的固定事件强制普通。
+        // 为什么是第 2 层：第一区域第 1 层现在是奖励节点，原来的首层规则整体顺延了 1 层。
+        if (node.sector == 1 && node.floorInSector == 2)
         {
             node.eventTier = EventTier.Normal;
             return;
@@ -743,11 +763,11 @@ public class MapGenerator : MonoBehaviour
             if (node.type == NodeType.Battle) battleCount++;
             if (node.type == NodeType.Event) eventCount++;
 
-            // 规则 10：一区第 1 层的固定事件节点必须是普通事件层级，避免新手第一个事件就出高风险/高收益。
+            // 规则 10：一区原第 1 层（顺延后是第 2 层）的固定事件节点必须是普通事件层级，避免新手第一个事件就出高风险/高收益。
             // 层级是生成时已经随机好写进节点的，这里只做校验；不满足就让外层重抽整个区域，保证存进 MapNode 的结果一定合规。
             if (node.type == NodeType.Event
                 && node.sector == 1
-                && node.floorInSector == 1
+                && node.floorInSector == 2
                 && node.eventTier != EventTier.Normal)
             {
                 return false;
@@ -805,6 +825,10 @@ public class MapGenerator : MonoBehaviour
             return false;
         }
 
+        // 第 10 步奖励节点：第一、第二区域第 1 层只有一个奖励节点，其余规则按“原层号”顺延 1 层。
+        // 所以下面的逐层检查里，判断“首层固定 / 开头保护 / 一区事件强制普通”都用 originalFloor（原层号）而不是实际层号。
+        bool hasRewardFloor = sectorNumber == 1 || sectorNumber == 2;
+
         // 逐层检查：首层固定、开头保护、同层不重复、连续三层全战斗。
         int consecutiveAllCombatFloors = 0;
         for (int floor = 1; floor <= maxFloor; floor++)
@@ -825,17 +849,31 @@ public class MapGenerator : MonoBehaviour
                 continue;
             }
 
+            // 奖励节点层（第一、第二区域第 1 层）：只能有一个 lane 0 的 Reward 节点，不算左右双路层，也不影响连续全战斗计数。
+            if (hasRewardFloor && floor == 1)
+            {
+                if (!hasLeft || hasRight || leftByFloor[floor] != NodeType.Reward)
+                {
+                    return false;
+                }
+                consecutiveAllCombatFloors = 0;
+                continue;
+            }
+
             // 普通层必须正好有左右两个节点。
             if (!hasLeft || !hasRight) return false;
 
             NodeType left = leftByFloor[floor];
             NodeType right = rightByFloor[floor];
 
+            // 实际层号换算成原来的层号：第一、第二区域由于第 1 层插入了奖励节点，后续层全部顺延 1 层。
+            int originalFloor = hasRewardFloor ? floor - 1 : floor;
+
             // 规则 2：同层两个节点不能相同（同时也就避免了同层两个都是休息）。
             if (left == right) return false;
 
-            // 规则 1：首层固定规则。
-            if (floor == 1)
+            // 规则 1：原来的首层固定规则（顺延到实际第 2 层，三区不变仍是第 1 层）。
+            if (originalFloor == 1)
             {
                 if (sectorNumber == 1)
                 {
@@ -853,8 +891,8 @@ public class MapGenerator : MonoBehaviour
             }
             else
             {
-                // 规则 9：开头保护层只出普通战斗或未知事件。
-                bool isSafeOpening = floor <= settings.safeOpeningNodeCount;
+                // 规则 9：开头保护层只出普通战斗或未知事件（按原层号判断，顺延后一起往后挪）。
+                bool isSafeOpening = originalFloor <= settings.safeOpeningNodeCount;
                 if (isSafeOpening)
                 {
                     bool leftOk = left == NodeType.Battle || left == NodeType.Event;
@@ -955,7 +993,16 @@ public class MapGenerator : MonoBehaviour
                     }
                 }
 
-                typeNames.Add("F" + floorInSector + " 左=" + leftName + " 右=" + rightName);
+                // 奖励节点层只有一个节点（没有右路），单独按单节点格式打印，避免出现“右=?”的误导信息。
+                if (leftName == "Reward" || rightName == "Reward")
+                {
+                    string singleName = leftName == "Reward" ? leftName : rightName;
+                    typeNames.Add("F" + floorInSector + " " + singleName);
+                }
+                else
+                {
+                    typeNames.Add("F" + floorInSector + " 左=" + leftName + " 右=" + rightName);
+                }
             }
 
             typeNames.Add("Boss");

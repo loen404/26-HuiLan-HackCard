@@ -42,6 +42,10 @@ public class BackpackPanelController : MonoBehaviour
     private const float CardSpacing = 16f;
     private const int CardColumnCount = 3;
 
+    // 硬件栏目图标尺寸与列数（第 10-4 小步：1:1 正方形图标，只显示图标不显示名字）。
+    private const float HardwareIconSize = 180f;
+    private const int HardwareIconColumns = 4;
+
     // 背包当前显示哪个栏目。
     public enum BackpackTab
     {
@@ -294,14 +298,14 @@ public class BackpackPanelController : MonoBehaviour
         }
         else
         {
-            VerticalLayoutGroup list = content.AddComponent<VerticalLayoutGroup>();
-            list.padding = new RectOffset(10, 10, 10, 10);
-            list.spacing = 12f;
-            list.childAlignment = TextAnchor.UpperCenter;
-            list.childControlWidth = true;   // 行宽度由布局组按 Content 宽度自动设置
-            list.childControlHeight = true;  // 行高度由每行的 LayoutElement 指定
-            list.childForceExpandWidth = true;
-            list.childForceExpandHeight = false;
+            // 第 10-4 小步：硬件栏目改为图标网格（界面只显示图标、悬停弹出说明小窗，不显示名字）。
+            GridLayoutGroup hardwareGrid = content.AddComponent<GridLayoutGroup>();
+            hardwareGrid.padding = new RectOffset(10, 10, 10, 10);
+            hardwareGrid.spacing = new Vector2(20f, 20f);
+            hardwareGrid.cellSize = new Vector2(HardwareIconSize, HardwareIconSize);
+            hardwareGrid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+            hardwareGrid.constraintCount = HardwareIconColumns;
+            hardwareGrid.childAlignment = TextAnchor.UpperCenter;
         }
 
         contentParent = content.transform;
@@ -377,32 +381,20 @@ public class BackpackPanelController : MonoBehaviour
     }
 
     /// <summary>
-    /// 生成一张只读的程序卡牌：背景 Image 用品质颜色，文字写名字×数量、消耗和效果描述。
+    /// 生成一张只读的程序卡牌：用 CardFaceBuilder 按方案 B 拼出卡面（卡图 + 品质基底 + 名字×数量 + 两颗菱形费用 + 描述）。
     /// 调用时机：FillProgramTab 对每种程序调用一次。
     /// 参数 card：程序数据；参数 count：同名程序合并后的数量。
     /// 没有返回值。副作用：在 contentParent 下新增一张卡牌物体（不挂 Button，所以不可点击，保持只读）。
     /// </summary>
     void CreateCardItem(CardData card, int count)
     {
-        Color qualityColor = GetRarityColor(card.rarity);
-
         GameObject cardObject = new GameObject("ProgramCard", typeof(RectTransform), typeof(Image));
         cardObject.transform.SetParent(contentParent, false);
-        cardObject.GetComponent<Image>().color = qualityColor;
+        // 根物体只做占位和布局尺寸，实际卡面绘制在子物体 CardFace 里。
+        cardObject.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f);
 
-        // 品质颜色偏亮的背景（白卡、金卡）用深色字，蓝卡背景偏暗用白字，保证文字看得清。
-        Color textColor = card.rarity == CardRarity.Rare ? Color.white : new Color(0.08f, 0.08f, 0.1f, 1f);
-
-        string nameLine = GetCardDisplayName(card) + " ×" + count;
-        string costLine = BuildCardCostText(card);
-        string effectLine = BuildCardEffectText(card);
-
-        Text text = CreateText("Text", cardObject.transform, nameLine + "\n" + costLine + "\n\n" + effectLine, GetFont(), 22, TextAnchor.MiddleCenter);
-        text.color = textColor;
-        RectTransform textRect = text.rectTransform;
-        StretchFull(textRect);
-        textRect.offsetMin = new Vector2(16f, 16f);
-        textRect.offsetMax = new Vector2(-16f, -16f);
+        CardFaceBuilder.BuildCardFace(cardObject.transform, card, CardWidth, CardHeight, GetFont(), true, null, null,
+            GetCardDisplayName(card) + " ×" + count);
     }
 
     /// <summary>
@@ -446,28 +438,37 @@ public class BackpackPanelController : MonoBehaviour
     }
 
     /// <summary>
-    /// 生成一行硬件显示：显示名字、效果短句和背景描述。
-    /// 参数 equipment：硬件数据。没有返回值。副作用：在 contentParent 下新增一行硬件条目。
-    /// 注意：这里只读取 equipment 的数据，不修改，保证背包只读。
+    /// 生成一件硬件的图标格子：只显示图标（有图标图就用图，没有就显示深色占位方块加“硬”字），不显示名字。
+    /// 鼠标悬停时通过 EquipmentTooltipTrigger 弹出说明小窗（名字/档位/效果/描述）。
+    /// 调用时机：FillHardwareTab 对每件已拥有的硬件调用一次。
+    /// 参数 equipment：硬件数据。没有返回值。副作用：在 contentParent 下新增一个图标格并挂悬停触发器。
+    /// 注意：只看 equipment 的数据，不修改，保证背包只读。
     /// </summary>
     void CreateHardwareRow(EquipmentData equipment)
     {
-        GameObject row = new GameObject("HardwareRow", typeof(RectTransform), typeof(Image));
-        row.transform.SetParent(contentParent, false);
-        row.GetComponent<Image>().color = HardwareRowColor;
-        SetRowHeight(row, 140f);
+        GameObject iconObject = new GameObject("HardwareIcon", typeof(RectTransform), typeof(Image));
+        iconObject.transform.SetParent(contentParent, false);
+        Image iconImage = iconObject.GetComponent<Image>();
+        iconImage.raycastTarget = true;
 
-        string name = string.IsNullOrEmpty(equipment.equipmentName) ? "未命名硬件" : equipment.equipmentName;
-        string effect = string.IsNullOrEmpty(equipment.effectText) ? "暂无效果说明" : equipment.effectText;
-        string description = string.IsNullOrEmpty(equipment.description) ? "" : "\n" + equipment.description;
+        if (equipment.iconSprite != null)
+        {
+            iconImage.sprite = equipment.iconSprite;
+            iconImage.preserveAspect = true;
+            iconImage.color = Color.white;
+        }
+        else
+        {
+            // 美术图标还没导入时的占位：深色方块加一个“硬”字，不显示硬件名字。
+            iconImage.color = HardwareRowColor;
+            Text placeholderText = CreateText("Placeholder", iconObject.transform, "硬", GetFont(), 40, TextAnchor.MiddleCenter);
+            placeholderText.color = new Color(0.7f, 0.85f, 0.95f, 1f);
+            StretchFull(placeholderText.rectTransform);
+        }
 
-        string content = name + "（" + equipment.name + "）" + "\n效果：" + effect + description;
-        Text text = CreateText("Text", row.transform, content, GetFont(), 26, TextAnchor.MiddleLeft);
-        text.color = Color.white;
-        RectTransform textRect = text.rectTransform;
-        StretchFull(textRect);
-        textRect.offsetMin = new Vector2(24f, 8f);
-        textRect.offsetMax = new Vector2(-24f, -8f);
+        // 悬停小窗：绑定硬件数据、当前 Canvas，不显示价格（背包里不涉及价格）。
+        EquipmentTooltipTrigger trigger = iconObject.AddComponent<EquipmentTooltipTrigger>();
+        trigger.Bind(equipment, GetComponentInParent<Canvas>(), false);
     }
 
     /// <summary>

@@ -9,7 +9,8 @@ public enum EventEffectType
 {
     None,                    // 无变化（例如“原路离开”“原地不动”）
     Damage,                  // 扣生命（最低保留 1 点，不能扣死）
-    Heal,                    // 回复生命（不超过上限）
+    Heal,                    // 回复生命（不超过上限）。原事件里的回血选项已改为 IncreaseMaxHealth，此枚举保留给以后其它效果使用
+    IncreaseMaxHealth,       // 提高生命上限（同时把当前生命同步提高同样的数值，不会超过新上限）
     Credits,                 // 信用点增减：amount 正数是获得，负数是花费
     ThreatChange,            // 警戒值增减：amount 正数是升高，负数是降低
     ThreatReset,             // 警戒值清零（直接设为 0）
@@ -41,13 +42,15 @@ public enum EventBattleVariant
 }
 
 /// <summary>
-/// 硬件（装备）的档位，决定事件里“获得随机硬件”时从哪一档里抽。
-/// Normal 对应普通硬件（商店价格约 60~90），Strong 对应强力硬件（约 100~130）。
+/// 硬件（装备）的档位，决定事件里“获得随机硬件”时从哪一档里抽，也用于商店栏位和 Boss 掉落。
+/// Normal 普通硬件（编号 1~8，价格 60~90）、Strong 强力硬件（9~16，100~130）、Top 顶级硬件（17~24，140~160）。
+/// 2026-12-17 第 10 步补上 Top（顶级），并给 EquipmentData.tier 复用这个枚举。
 /// </summary>
 public enum EquipmentTier
 {
     Normal,  // 普通硬件
-    Strong   // 强力硬件
+    Strong,  // 强力硬件
+    Top      // 顶级硬件（2026-12-17 新增）
 }
 
 /// <summary>
@@ -346,7 +349,7 @@ public static class EventCatalog
             }
         });
 
-        // N3【旧硬件回收站】花 60 信用点买随机普通硬件 / 卖钱 / 回血。
+        // N3【旧硬件回收站】花 60 信用点买随机普通硬件 / 卖钱 / 提高生命上限。
         AddEvent(new EventDefinition
         {
             id = "N3",
@@ -359,8 +362,8 @@ public static class EventCatalog
                     Effect(EventEffectType.Credits, -60), Effect(EventEffectType.GainRandomEquipment, 0, CardRarity.Common, EquipmentTier.Normal)),
                 MakeOption("拆散件卖钱（获得 25 信用点）", "你把散件打包卖给回收商，得到 25 信用点。",
                     Effect(EventEffectType.Credits, 25)),
-                MakeOption("留下散热片（回复 10 点生命）", "你把散热片装回本地，回复了 10 点生命。",
-                    Effect(EventEffectType.Heal, 10))
+                MakeOption("留下散热片（生命上限 +10）", "你把散热片装回本地，本地散热余量更足了，生命上限 +10。",
+                    Effect(EventEffectType.IncreaseMaxHealth, 10))
             }
         });
 
@@ -402,7 +405,7 @@ public static class EventCatalog
             }
         });
 
-        // N6【公共带宽节点】扣血换钱 / 扣血指定复制 / 回血。
+        // N6【公共带宽节点】扣血换钱 / 扣血指定复制 / 提高生命上限。
         AddEvent(new EventDefinition
         {
             id = "N6",
@@ -415,12 +418,12 @@ public static class EventCatalog
                     Effect(EventEffectType.Damage, 3), Effect(EventEffectType.Credits, 25)),
                 MakeOption("借带宽做镜像备份（扣 5 点生命，指定复制 1 张程序）", "你借带宽完成了一次镜像备份，反冲损失了 5 点生命。",
                     Effect(EventEffectType.CopySpecificCard), Effect(EventEffectType.Damage, 5)),
-                MakeOption("退回安静模式（回复 4 点生命）", "你把这截带宽让了出去，本地安静下来，回复了 4 点生命。",
-                    Effect(EventEffectType.Heal, 4))
+                MakeOption("退回安静模式（生命上限 +4）", "你把这截带宽让了出去，本地安静下来，生命上限 +4。",
+                    Effect(EventEffectType.IncreaseMaxHealth, 4))
             }
         });
 
-        // N7【过期补丁】回血+警戒-3 / 信用点 / 扣血打开商店。
+        // N7【过期补丁】提高生命上限+警戒-3 / 信用点 / 扣血打开商店。
         AddEvent(new EventDefinition
         {
             id = "N7",
@@ -429,8 +432,8 @@ public static class EventCatalog
             body = "走廊尽头贴着一张已经过期的系统补丁公告，补丁文件还能用；旁边是上一位入侵者留下的应急工具包和一张临时市场通行证。",
             options = new List<EventOption>
             {
-                MakeOption("安装补丁（回复 8 点生命，警戒 -3）", "补丁修复了本地进程的几处毛病，追踪记录也淡了一点。",
-                    Effect(EventEffectType.Heal, 8), Effect(EventEffectType.ThreatChange, -3)),
+                MakeOption("安装补丁（生命上限 +8，警戒 -3）", "补丁修复了本地进程的几处毛病，生命上限 +8，追踪记录也淡了一点。",
+                    Effect(EventEffectType.IncreaseMaxHealth, 8), Effect(EventEffectType.ThreatChange, -3)),
                 MakeOption("剥离签名倒卖（获得 25 信用点）", "你把补丁的签名剥下来转手卖了 25 信用点。",
                     Effect(EventEffectType.Credits, 25)),
                 MakeOption("用应急工具包换通行证（扣 5 点生命，打开一次商店）", "你为那张通行证付了 5 点生命的代价，现在可以逛一次线上黑市。",
@@ -438,7 +441,7 @@ public static class EventCatalog
             }
         });
 
-        // N8【进程缓存溢出】花 15 警戒-3 / 收益 30 警戒+4 / 回血 6。
+        // N8【进程缓存溢出】花 15 警戒-3 / 收益 30 警戒+4 / 生命上限 6。
         AddEvent(new EventDefinition
         {
             id = "N8",
@@ -451,8 +454,8 @@ public static class EventCatalog
                     Effect(EventEffectType.Credits, -15), Effect(EventEffectType.ThreatChange, -3)),
                 MakeOption("顺着溢出抓数据（获得 30 信用点，警戒 +4）", "你从溢出的日志里捞到 30 信用点，但动静被记录了下来。",
                     Effect(EventEffectType.Credits, 30), Effect(EventEffectType.ThreatChange, 4)),
-                MakeOption("休息一下整理本地（回复 6 点生命）", "你关掉几个后台进程，回复了 6 点生命。",
-                    Effect(EventEffectType.Heal, 6))
+                MakeOption("休息一下整理本地（生命上限 +6）", "你关掉几个后台进程，本地清爽了不少，生命上限 +6。",
+                    Effect(EventEffectType.IncreaseMaxHealth, 6))
             }
         });
 
@@ -587,8 +590,8 @@ public static class EventCatalog
             body = "你找到一个还开着的云端备份接口，花 80 信用点就能调用一次，把本地恢复到更干净的状态；也可以直接交出一张程序去换一份随机中级程序。",
             options = new List<EventOption>
             {
-                MakeOption("花 80 信用点恢复（回复 20 点生命，指定移除 1 张程序）", "本地状态被恢复到干净状态，回复了 20 点生命，并清掉了一张程序。",
-                    Effect(EventEffectType.RemoveSpecificCard), Effect(EventEffectType.Credits, -80), Effect(EventEffectType.Heal, 20)),
+                MakeOption("花 80 信用点恢复（生命上限 +20，指定移除 1 张程序）", "本地状态被恢复到干净状态，生命上限 +20，并清掉了一张程序。",
+                    Effect(EventEffectType.RemoveSpecificCard), Effect(EventEffectType.Credits, -80), Effect(EventEffectType.IncreaseMaxHealth, 20)),
                 MakeOption("指定交出 1 张程序（获得 1 张随机中级程序）", "你交出一张程序，换到了一份随机中级程序。",
                     Effect(EventEffectType.RemoveSpecificCard),
                     Effect(EventEffectType.AddRandomRarityProgram, 0, CardRarity.Rare)),

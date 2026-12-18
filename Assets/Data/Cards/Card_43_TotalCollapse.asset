@@ -1,0 +1,62 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_43_TotalCollapse
+  m_EditorClassIdentifier: 
+  cardName: "\u5168\u7F51\u6CA6\u9677"
+  description: "\u5148\u5BF9\u6240\u6709\u654C\u4EBA\u65BD\u52A0 5 \u5C42\u8815\u866B\uFF0C\u518D\u7ACB\u5373\u89E6\u53D1\u6240\u6709\u654C\u4EBA\u8EAB\u4E0A\u7684\u8815\u866B\u4E00\u6B21\u3002"
+  rarity: 2
+  computeCost: 0
+  bandwidthCost: 2
+  damage: 0
+  defense: 0
+  targetType: 2
+  effects:
+  - effectType: 2
+    amount: 5
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  - effectType: 28
+    amount: 0
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 03000000
+  selfRetain: 0
+  oneTime: 0
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: 30e4b029a8793b8469dff2fb07f84700, type: 3}

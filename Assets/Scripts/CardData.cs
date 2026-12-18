@@ -36,14 +36,6 @@ public class CardData : ScriptableObject
     [Tooltip("打出这张牌需要消耗的带宽。")]
     public int bandwidthCost = 1;
 
-    [Header("数值")]
-
-    [Tooltip("这张牌造成的伤害。0 表示这张牌不造成伤害。旧字段，保留到战斗改造完成后删除，新卡请用 effects。")]
-    public int damage = 0;
-
-    [Tooltip("这张牌提供的防御（护盾）。0 表示这张牌不加护盾。旧字段，保留到战斗改造完成后删除，新卡请用 effects。")]
-    public int defense = 0;
-
     [Header("效果")]
 
     [Tooltip("出牌时目标类型。需要选目标的卡，玩家先点卡再点目标。")]
@@ -56,4 +48,20 @@ public class CardData : ScriptableObject
 
     [Tooltip("这张牌带有的词条。可以空着，也可以选多个。")]
     public List<CardTag> tags = new List<CardTag>();
+
+    [Header("第 12 步新增标记")]
+
+    [Tooltip("这张牌是否自带“保留”：回合结束时不会进弃牌堆，留在手牌里（直到被打出为止）。")]
+    public bool selfRetain = false;
+
+    [Tooltip("这张牌是否为【一次性】：打出后移出本场战斗，不进弃牌堆。")]
+    public bool oneTime = false;
+
+    [Tooltip("这张牌是否不能通过奖励、商店、事件、变化等途径获得（例如运行指令、沙盒隔离、噪声数据）。")]
+    public bool notObtainable = false;
+
+    [Header("卡面美术（方案 B）")]
+
+    [Tooltip("底层卡图（512x768，铺满整张，只画图案不写字）。显示时叠在品质基底下面，透过基底上半部分的透明窗口露出来；留空时窗口里显示品质底色占位。")]
+    public Sprite cardArt;
 }

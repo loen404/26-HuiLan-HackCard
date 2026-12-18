@@ -26,10 +26,47 @@ public class EnemyStatus : MonoBehaviour
     [Tooltip("当前护盾。受伤时优先扣除，不会变成负数。")]
     public int CurrentShield = 0;
 
+    /// <summary>
+    /// 第 10-3 小步：最近一次让这个怪物受到伤害的是否来自“玩家”。
+    /// 玩家卡牌伤害（Damage/DamageAll）为 true；蠕虫（TakePoisonDamage）、子线程攻击、子线程死亡回响等为 false。
+    /// 硬件 17 残骸回收器靠它判断“敌人因非玩家伤害死亡”。
+    /// </summary>
+    [System.NonSerialized]
+    public bool lastDamageWasPlayer = true;
+
     [Header("行动循环")]
 
     [Tooltip("怪物的行动循环。每一项是一个回合，回合里最多两条行动。打完最后一个回合后从头循环。留空时使用测试用的攻击与防御交替。")]
     public List<EnemyTurnData> patternCycle = new List<EnemyTurnData>();
+
+    // ===== 第 13 步新增：怪物身份、半血狂暴、循环随机、方案 B 标记（都由怪物数据表在运行时填好） =====
+
+    [Tooltip("怪物编号（和 MonsterDatabase 里的 id 对应，例如 \"port_sentinel\"）。召唤小怪和阵容生成靠它找配置。")]
+    public string enemyId = "";
+
+    [Tooltip("怪物显示名（例如“端口哨兵”）。目前只在日志和调试里用，界面上先不显示。")]
+    public string enemyName = "";
+
+    [Tooltip("第 13 步：半血狂暴后的行动循环。怪物当前生命降到上限的一半以下（含等于）时永久切换成这套循环，从这套的第 1 回合重新开始。留空表示没有狂暴机制。")]
+    public List<EnemyTurnData> enragePatternCycle = new List<EnemyTurnData>();
+
+    [Tooltip("第 13 步：是否已经切换到半血狂暴循环。运行时状态，切过去就一直是 true，不会切回普通循环。")]
+    public bool isEnraged = false;
+
+    [Tooltip("第 13 步：是否启用“循环随机”。为 true 时，每执行完一套完整循环（patternCycle 或 alternatePatternCycle）后，随机选 A/B 中的一套作为下一轮（可以连续同一套）。例如二区 Boss 索引核心。")]
+    public bool randomizeCycles = false;
+
+    [Tooltip("第 13 步：循环随机里的另一套循环（B 套）。randomizeCycles 为 false 时不用。")]
+    public List<EnemyTurnData> alternatePatternCycle = new List<EnemyTurnData>();
+
+    [Tooltip("第 13 步：当前正在使用哪一套循环。0=patternCycle（A 套），1=alternatePatternCycle（B 套，仅循环随机使用）。运行时状态。")]
+    public int activeCycleIndex = 0;
+
+    [Tooltip("第 13 步方案 B：本回合是否已经行动过。每个怪物回合开始时清空，执行完意图后设为 true。给已经行动过的怪物施加限时强化时，会把剩余回合数 +1 作为补偿，保证“持续 N 回合”对目标来说真的是 N 个完整行动回合。")]
+    public bool actedThisTurn = false;
+
+    [Tooltip("第 13 步：这个怪物是不是战斗中途被召唤出来的。用于区分“开局就在场”和“后来召唤”（以后高警戒规则只影响开局在场的怪物）。")]
+    public bool isSummoned = false;
 
     // 怪物身上的 buff 列表，结构和玩家一样。毒和强化都记在这里。
     public List<BuffEntry> buffs = new List<BuffEntry>();
@@ -61,12 +98,16 @@ public class EnemyStatus : MonoBehaviour
     /// 为什么先扣护盾：护盾是为了挡伤害而存在的，所以伤害先被护盾吸收，吸收不完才真正掉血。
     /// 注意：这个方法会受护盾影响。毒伤害要用 TakePoisonDamage，不要用这个。
     /// </summary>
-    public void TakeDamage(int amount)
+    /// <param name="amount">伤害值，小于等于 0 时什么都不做。</param>
+    /// <param name="fromPlayer">第 10-3 小步：这次伤害是否来自玩家（用于硬件 17 残骸回收器判断死亡原因）。默认 true。</param>
+    public void TakeDamage(int amount, bool fromPlayer = true)
     {
         if (amount <= 0)
         {
             return;
         }
+
+        lastDamageWasPlayer = fromPlayer;
 
         // 还没受伤的部分，先拿来抵消护盾，剩下的才会扣血。
         int damageLeft = amount;
@@ -123,6 +164,8 @@ public class EnemyStatus : MonoBehaviour
             return;
         }
 
+        // 第 10-3 小步：蠕虫伤害不算玩家伤害（老敌人死亡原因判定用）。
+        lastDamageWasPlayer = false;
         CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
     }
 
@@ -199,5 +242,38 @@ public class EnemyStatus : MonoBehaviour
     public void RemoveEmptyBuffs()
     {
         buffs.RemoveAll(entry => entry.stacks <= 0);
+    }
+
+    /// <summary>
+    /// 第 13 步：给怪物挂上出场自带的永久嘲讽 buff（无层数、不按回合消失）。
+    /// 调用时机：怪物出场时由怪物数据表/战斗初始化调用（日志清理者、追踪模块等）。
+    /// 没有参数，也没有返回值。副作用：往 buffs 里加一条 Taunt（若已有则不重复加）。
+    /// 为什么传 turns = -1：嘲讽是永久效果，remainingTurns=-1 表示不参与按回合递减。
+    /// </summary>
+    public void AddTaunt()
+    {
+        if (HasTaunt())
+        {
+            return;
+        }
+        AddBuff(BuffType.Taunt, 1, -1);
+    }
+
+    /// <summary>
+    /// 第 13 步：判断这个怪物身上有没有嘲讽 buff（永久、无层数的存在标记，stacks=1 仅表示存在）。
+    /// 调用时机：BattleManager 选目标时（玩家单体程序、子线程攻击）和冒烟测试判断时调用。
+    /// 返回值：有嘲讽返回 true。
+    /// 为什么不看 remainingTurns：嘲讽是出场自带的永久效果，remainingTurns=-1，不会按回合递减。
+    /// </summary>
+    public bool HasTaunt()
+    {
+        foreach (BuffEntry entry in buffs)
+        {
+            if (entry != null && entry.type == BuffType.Taunt && entry.stacks > 0)
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

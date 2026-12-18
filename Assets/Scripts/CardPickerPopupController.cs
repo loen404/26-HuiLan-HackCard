@@ -69,9 +69,6 @@ public class CardPickerPopupController : MonoBehaviour
         get { return cancelButton; }
     }
 
-    // 是否已经创建好界面结构（界面只搭一次，之后只换标题、提示和列表内容）。
-    private bool built = false;
-
     /// <summary>
     /// 打开选牌弹窗，让玩家从程序库里选一张程序。
     /// 调用时机：事件里选了“指定移除 / 指定复制 / 指定交出 / 指定变化”的选项时（第 9-E 步），
@@ -250,7 +247,6 @@ public class CardPickerPopupController : MonoBehaviour
         controller.hintText = hint;
         controller.cancelButton = cancelButton;
         cancelButton.onClick.AddListener(controller.OnCancelClicked);
-        controller.built = true;
         return controller;
     }
 
@@ -338,40 +334,27 @@ public class CardPickerPopupController : MonoBehaviour
     /// </summary>
     void CreatePickableRow(CardData card, int count)
     {
-        Color qualityColor = GetRarityColor(card.rarity);
-
-        // 卡牌根物体：Image 用品质色，Button 用同一个 Image 当目标图形，这样整张卡都可以点。
+        // 卡牌根物体：透明 Image + Button（接收点击），实际卡面由 CardFaceBuilder 画在子物体 CardFace 里。
         GameObject row = new GameObject("PickRow", typeof(RectTransform), typeof(Image), typeof(Button));
         row.transform.SetParent(contentParent, false);
         Image rowImage = row.GetComponent<Image>();
-        rowImage.color = qualityColor;
-
-        // 品质色偏亮的背景（白、金）用深色字，蓝背景用白字。
-        Color textColor = card.rarity == CardRarity.Rare ? Color.white : new Color(0.08f, 0.08f, 0.1f, 1f);
+        rowImage.color = new Color(1f, 1f, 1f, 0f);
 
         Button button = row.GetComponent<Button>();
         button.targetGraphic = rowImage;
         ColorBlock colors = ColorBlock.defaultColorBlock;
-        colors.normalColor = qualityColor;
-        colors.highlightedColor = Color.Lerp(qualityColor, Color.white, 0.25f);
-        colors.pressedColor = Color.Lerp(qualityColor, Color.black, 0.2f);
-        colors.selectedColor = qualityColor;
-        colors.disabledColor = qualityColor;
+        colors.normalColor = Color.white;
+        colors.highlightedColor = new Color(0.86f, 0.9f, 1f, 1f);
+        colors.pressedColor = new Color(0.72f, 0.76f, 0.86f, 1f);
+        colors.selectedColor = Color.white;
+        colors.disabledColor = new Color(0.6f, 0.6f, 0.65f, 1f);
         colors.colorMultiplier = 1f;
         colors.fadeDuration = 0.1f;
         button.colors = colors;
 
-        // 卡牌里显示三行信息：名字+数量、消耗、效果描述（竖版卡面从上往下排，字号适当放大方便阅读）。
-        string nameLine = GetCardDisplayName(card) + " ×" + count;
-        string costLine = BuildCardCostText(card);
-        string effectLine = BuildCardEffectText(card);
-
-        Text text = CreateText("Text", row.transform, nameLine + "\n" + costLine + "\n\n" + effectLine, GetFont(), 22, TextAnchor.MiddleCenter);
-        text.color = textColor;
-        RectTransform textRect = text.rectTransform;
-        StretchFull(textRect);
-        textRect.offsetMin = new Vector2(16f, 16f);
-        textRect.offsetMax = new Vector2(-16f, -16f);
+        // 用方案 B 卡面：卡图 + 品质基底 + 标题（名字 ×数量）+ 两颗菱形费用 + 描述。
+        CardFaceBuilder.BuildCardFace(row.transform, card, CardCellWidth, CardCellHeight, GetFont(), true, null, null,
+            GetCardDisplayName(card) + " ×" + count);
 
         // 记住这张程序：点击时把它交给打开弹窗的人处理。
         CardData pickedCard = card;

@@ -6,7 +6,7 @@ using UnityEngine;
 ///
 /// 生命、算力、带宽都分成“上限”和“当前值”：
 /// 上限是这一局的最大值，当前值是现在还剩多少。
-/// 默认上限：生命 75，算力 3，带宽 5。游戏开始时当前值等于上限。
+/// 默认上限：生命 90，算力 3，带宽 5。游戏开始时当前值等于上限。
 /// 算力每回合回满；带宽上限更高，但每回合只恢复 1 点。
 ///
 /// 护盾 CurrentShield 记录玩家现在有多少护盾。获得护盾时数值加上去，受到伤害时先扣护盾，护盾扣完再扣生命。
@@ -19,10 +19,10 @@ public class PlayerStatus : MonoBehaviour
     [Header("生命")]
 
     [Tooltip("生命上限。")]
-    public int MaxHealth = 75;
+    public int MaxHealth = 90;
 
     [Tooltip("当前生命。降到 0 时玩家死亡。")]
-    public int CurrentHealth = 75;
+    public int CurrentHealth = 90;
 
     [Header("护盾")]
 
@@ -117,6 +117,27 @@ public class PlayerStatus : MonoBehaviour
         }
 
         CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
+    }
+
+    /// <summary>
+    /// 回复生命，最多回到生命上限，不会超过上限，也不会变成负数。
+    /// 调用时机：第 12-7-2 小步【蠕虫源头】的“敌人触发蠕虫时回复血量”效果、以后卡牌/事件里的回血效果调用。
+    /// 参数 amount：要回复多少点生命，小于等于 0 时什么都不做。
+    /// 返回值：实际回复了多少点生命（快满血时可能少于 amount）。
+    /// 为什么和 GameManager.HealPlayer 分开：战斗中改的是 PlayerStatus.CurrentHealth，
+    /// 战斗结束后由 BattleManager 写回 GameManager；非战斗场景走 GameManager.HealPlayer。
+    /// </summary>
+    public int Heal(int amount)
+    {
+        if (amount <= 0)
+        {
+            return 0;
+        }
+
+        int before = Mathf.Clamp(CurrentHealth, 0, MaxHealth);
+        int after = Mathf.Clamp(before + amount, 0, MaxHealth);
+        CurrentHealth = after;
+        return after - before;
     }
 
     /// <summary>

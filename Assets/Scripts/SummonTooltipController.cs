@@ -80,14 +80,16 @@ public class SummonTooltipController : MonoBehaviour
     {
         if (unit == null)
         {
-            return "没有召唤物。";
+            return "没有子线程。";
         }
 
-        string displayName = string.IsNullOrEmpty(unit.name) ? "召唤物" : unit.name;
-        return "召唤物：" + displayName
+        string displayName = string.IsNullOrEmpty(unit.name) ? "子线程" : unit.name;
+        string tauntText = unit.taunt ? "\n嘲讽：怪物的攻击必须先打在这个子线程上" : "";
+        return "子线程：" + displayName
             + "\n攻击：" + unit.attack
             + "\n生命：" + unit.health
-            + "\n剩余行动次数：" + unit.actionsLeft + " 次";
+            + "\n剩余持续回合：" + unit.actionsLeft + " 回合"
+            + tauntText;
     }
 
     /// <summary>

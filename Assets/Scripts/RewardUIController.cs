@@ -250,6 +250,8 @@ public class RewardUIController : MonoBehaviour
             GameManager.Instance.resumePoint = ResumePoint.Map;
             GameManager.Instance.savedRewardPools.Clear();
             GameManager.Instance.currentNode = null;
+            // 第 13-6 步：离开奖励界面回到地图，事件战斗的上下文一起清掉。
+            GameManager.Instance.ClearEventBattleContext();
         }
 
         SceneManager.LoadScene(MapSceneName);

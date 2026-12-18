@@ -8,7 +8,8 @@ using UnityEngine.UI;
 /// 地图界面控制器。从 GameManager.mapNodes 读取本局已经保存好的地图，只把“当前区域”的节点显示在 ScrollView 里。
 /// 每一层占一行：普通层左右各一个节点（双线路，二选一），Boss 层只有一个节点居中显示。
 /// 最下面是当前区域第 1 层，最上面是当前区域的 Boss。挂在 MapManager 上，和 MapGenerator 在同一个物体里。
-/// 点击节点前会检查：只有当前层、还没进入过的节点能点；不能进入的节点灰化（Boss 节点不灰化，但没到 Boss 层也不能点）。
+/// 点击节点前会检查：只有当前层、还没进入过的节点能点；不能进入的节点（包括没轮到的 Boss）统一灰化。
+/// 节点按钮直接用节点图标当按钮（160x160 正方形，不再显示文字），放大后靠 ScrollView 鼠标滚轮上下滚动。
 /// 点击战斗节点会记下 pendingMapNode 并切换到战斗场景；点击事件/休息节点会立刻完成并推进到下一层。
 ///
 /// 和哪些脚本配合：MapGenerator（同一个物体上，负责首次生成地图并写入 GameManager），
@@ -24,14 +25,9 @@ public class MapUIController : MonoBehaviour
     // 要切换到的休息区场景名字，必须和 Build Settings 里的场景名一致。
     private const string RestSceneName = "RestScene";
 
-    // 双线路按钮的宽度。Content 去掉左右留白后大约宽 560，两个 260 的按钮加 16 间距正好 536，能并排放下。
-    private const float LaneButtonWidth = 260f;
-
-    // Boss 层只有一个节点，用和原来差不多的宽度，在行里居中显示。
-    private const float BossButtonWidth = 500f;
-
-    // 节点按钮的高度，和 NodeButton 预制体保持一致。
-    private const float NodeButtonHeight = 70f;
+    // 节点按钮的边长（像素）。现在按钮不再显示文字，直接用图标当按钮，所以做成正方形并放大。
+    // 放大后每一层行高变高，超出屏幕的部分由 ScrollView 的鼠标滚轮上下滚动（不需要限制高度）。
+    private const float NodeButtonSize = 160f;
 
     // 同一层左右两个节点之间的水平间距，单位是像素。
     private const float LaneSpacing = 16f;
@@ -65,11 +61,42 @@ public class MapUIController : MonoBehaviour
     [Tooltip("未知事件：黄色。")]
     public Color eventColor = new Color(0.95f, 0.85f, 0.2f);
 
+    [Tooltip("奖励节点：橙金色。")]
+    public Color rewardColor = new Color(1f, 0.62f, 0.2f);
+
     [Tooltip("Boss：黑色。")]
     public Color bossColor = new Color(0.1f, 0.1f, 0.1f);
 
-    [Tooltip("不能进入的节点灰化后的颜色。Boss 节点例外，不会用这个颜色。")]
+    [Tooltip("不能进入的节点（包括没轮到的 Boss）在缺少图标时退回文字模式的灰化背景色。")]
     public Color disabledColor = new Color(0.32f, 0.32f, 0.35f);
+
+    [Header("节点图标")]
+
+    [Tooltip("普通战斗节点图标（Assets/Art/Icons/Node/node_normal.png）。为空时按钮只显示文字。")]
+    public Sprite battleNodeIcon;
+
+    [Tooltip("精英战斗节点图标（Assets/Art/Icons/Node/node_elite.png）。为空时按钮只显示文字。")]
+    public Sprite eliteNodeIcon;
+
+    [Tooltip("未知事件节点图标（Assets/Art/Icons/Node/node_event.png）。为空时按钮只显示文字。")]
+    public Sprite eventNodeIcon;
+
+    [Tooltip("休息区节点图标（Assets/Art/Icons/Node/node_rest.png）。为空时按钮只显示文字。")]
+    public Sprite restNodeIcon;
+
+    [Tooltip("一区、二区 Boss 节点图标（Assets/Art/Icons/Node/node_boss.png）。为空时按钮只显示文字。")]
+    public Sprite bossNodeIcon;
+
+    [Tooltip("第三区域最终 Boss 节点图标（Assets/Art/Icons/Node/node_boss_final.png）。为空时按钮只显示文字。")]
+    public Sprite bossFinalNodeIcon;
+
+    /// <summary>
+    /// 第 10 步：奖励节点图标（Assets/Art/Icons/Node/node_reward.png）。为空时按钮只显示占位文字。
+    /// </summary>
+    public Sprite rewardNodeIcon;
+
+    // 不能进入的节点，图标乘上这个颜色倍率后整体压暗并带一点透明，和可以进入的高亮图标区分开。
+    private static readonly Color DisabledIconColor = new Color(0.5f, 0.5f, 0.5f, 0.75f);
 
     // 各区域的中文名字，下标 0 对应区域 1。
     private readonly string[] sectorChineseNames = { "一区", "二区", "三区" };
@@ -79,6 +106,9 @@ public class MapUIController : MonoBehaviour
 
     // 事件弹窗控制器。第一次需要时创建在 MapCanvas 下，之后复用同一个，显示时只换文字。
     private EventPanelController eventPanel;
+
+    // 奖励节点弹窗控制器（紧急插入·奖励节点第 2 小步）。第一次点奖励节点时创建在 MapCanvas 下，之后复用同一个。
+    private RewardNodePopupController rewardNodePopup;
 
     // 当前正打开的事件节点。事件弹窗确认完成后用它推进地图进度；没有打开事件时为 null。
     private MapNode pendingEventNode;
@@ -109,6 +139,14 @@ public class MapUIController : MonoBehaviour
             return;
         }
 
+        // 第 14 步美术接入：在最底层铺一张全屏地图背景图（bg_map）。
+        Canvas mapCanvas = GetComponentInParent<Canvas>();
+        if (mapCanvas == null)
+        {
+            mapCanvas = FindObjectOfType<Canvas>();
+        }
+        GameBackgrounds.CreateFullScreenBackground(mapCanvas, GameBackgrounds.Map, 0);
+
         // 第一次进地图时在这里生成；从战斗场景胜利回来时，GameManager 里已经有地图，这里不会重新随机。
         mapGenerator.EnsureMapGenerated();
 
@@ -122,6 +160,12 @@ public class MapUIController : MonoBehaviour
         if (GameManager.Instance.resumePoint == ResumePoint.Event && GameManager.Instance.currentNode != null)
         {
             OpenEventPanel(GameManager.Instance.currentNode);
+        }
+        else if (GameManager.Instance.resumePoint == ResumePoint.RewardNode && GameManager.Instance.currentNode != null
+            && GameManager.Instance.currentNode.type == NodeType.Reward)
+        {
+            // 奖励节点弹窗打开中暂时退出再继续：重新打开同一个奖励节点弹窗，奖池和已领取状态都在节点上，不刷新。
+            OpenRewardNodePopup(GameManager.Instance.currentNode);
         }
         else
         {
@@ -256,7 +300,7 @@ public class MapUIController : MonoBehaviour
         rowObject.transform.SetParent(contentParent, false);
 
         RectTransform rowRect = rowObject.GetComponent<RectTransform>();
-        rowRect.sizeDelta = new Vector2(0f, NodeButtonHeight);
+        rowRect.sizeDelta = new Vector2(0f, NodeButtonSize);
 
         // 横向布局：子物体居中并排。按钮宽高由代码自己指定，不让布局组拉伸改掉。
         HorizontalLayoutGroup rowLayout = rowObject.AddComponent<HorizontalLayoutGroup>();
@@ -285,25 +329,28 @@ public class MapUIController : MonoBehaviour
     }
 
     /// <summary>
-    /// 用 Prefab 生成一个节点按钮，设置它的宽度、颜色、文字和点击状态。
+    /// 用 Prefab 生成一个节点按钮，把节点图标直接显示在按钮上，并设置点击状态。
     /// 调用时机：CreateFloorRow 里找到当前层的节点后逐个调用。
     /// 参数 rowTransform：这一层的行物体，按钮作为它的子物体。参数 node：要显示的节点。
     /// 没有返回值。副作用：在行物体下新增一个按钮；按钮点击时会调用 OnNodeButtonClicked。
-    /// 颜色规则：不能进入的节点灰化；但 Boss 节点例外，始终用原本的黑色，不灰化。
-    /// 点击规则：只有 GameManager.IsNodeEnterable 为 true 时按钮才可点击，Boss 没轮到它时同样不可点击，只是不变灰。
+    /// 为什么按钮直接用图标：原来的彩色方块加文字在小按钮里图标只有 54px，很难看清；
+    /// 改成图标当按钮后，一眼就能认出是普通战斗、事件还是休息区，文字也不再需要显示。
+    /// 灰化规则：不能进入的节点（包括还没轮到 Boss）图标统一压暗变灰，能进入的节点保持原色。
+    /// 点击规则：只有 GameManager.IsNodeEnterable 为 true 时按钮才可点击。
     /// </summary>
     void CreateNodeButton(Transform rowTransform, MapNode node)
     {
         GameObject buttonObject = Instantiate(nodeButtonPrefab, rowTransform);
-        string laneName = node.type == NodeType.Boss ? "" : (node.lane == 0 ? "_左" : "_右");
+        // 奖励节点层和 Boss 层一样是单节点层，没有左右之分，名字里不加“_左/_右”。
+        bool isSingleNode = node.type == NodeType.Boss || node.type == NodeType.Reward;
+        string laneName = isSingleNode ? "" : (node.lane == 0 ? "_左" : "_右");
         buttonObject.name = "Node_Sector" + node.sector + "_Floor" + node.floorInSector + laneName;
 
-        // 双线路按钮用窄一点的宽度，Boss 用宽一点的宽度；高度统一。
+        // 按钮改成正方形，宽高统一用 NodeButtonSize（160x160），Boss 和普通节点一样大。
         RectTransform buttonRect = buttonObject.GetComponent<RectTransform>();
         if (buttonRect != null)
         {
-            float width = node.type == NodeType.Boss ? BossButtonWidth : LaneButtonWidth;
-            buttonRect.sizeDelta = new Vector2(width, NodeButtonHeight);
+            buttonRect.sizeDelta = new Vector2(NodeButtonSize, NodeButtonSize);
         }
 
         // 按钮 Prefab 缺少任何一个组件，都无法正确显示，直接报错并删除这个按钮，避免运行时空引用。
@@ -323,41 +370,91 @@ public class MapUIController : MonoBehaviour
             return;
         }
 
-        Text label = buttonObject.GetComponentInChildren<Text>();
-        if (label == null)
+        // 旧版按钮在子物体 Text 上显示文字；现在按钮只保留图标，把文字子物体隐藏掉，不再显示任何文字。
+        Text label = buttonObject.GetComponentInChildren<Text>(true);
+        if (label != null)
         {
-            Debug.LogError("节点按钮 Prefab 的子物体上缺少 Text 组件。");
-            Destroy(buttonObject);
-            return;
+            label.gameObject.SetActive(false);
         }
 
         bool canEnter = GameManager.Instance != null && GameManager.Instance.IsNodeEnterable(node);
-        bool isBoss = node.type == NodeType.Boss;
 
-        // 不能进入的节点做灰化处理，Boss 例外：Boss 即使现在不能进，也保持原本的黑色不灰化。
-        bool shouldGrey = !canEnter && !isBoss;
-        Color nodeColor = shouldGrey ? disabledColor : GetNodeColor(node.type);
+        // 把节点图标直接设成按钮自己的背景图：按钮本身就是图标，不再需要额外的彩色底块。
+        Sprite nodeIcon = GetNodeIcon(node);
+        bool hasIcon = nodeIcon != null;
+        backgroundImage.sprite = nodeIcon;
+        backgroundImage.type = Image.Type.Simple;
+        backgroundImage.preserveAspect = true;
 
-        backgroundImage.color = nodeColor;
-        ApplyColorsToButton(nodeButton, nodeColor);
+        // 不能进入的节点（包括没轮到的 Boss）把图标压暗变灰；能进入的保持原图颜色。
+        bool shouldGrey = !canEnter;
+        Color iconColor = shouldGrey ? DisabledIconColor : Color.white;
+        backgroundImage.color = iconColor;
+        ApplyColorsToButton(nodeButton, iconColor);
 
-        // 只有真正能进入的节点才能点。Boss 没轮到它时也不能点，但颜色已经由上面的逻辑保持不灰。
+        // 只有真正能进入的节点才能点。
         nodeButton.interactable = canEnter;
 
-        label.text = GetLabelText(node);
-
-        // 黄色背景上用黑字，其他颜色用白字；灰化后的节点统一用浅灰字，看得清是什么节点。
-        if (shouldGrey)
+        // 如果某个节点类型的图标忘了配置，就退回到原来的彩色底块加文字，避免画面上出现一块空白。
+        if (!hasIcon)
         {
-            label.color = new Color(0.8f, 0.8f, 0.8f);
-        }
-        else
-        {
-            label.color = node.type == NodeType.Event ? Color.black : Color.white;
+            Color fallbackColor = shouldGrey ? disabledColor : GetNodeColor(node.type);
+            backgroundImage.color = fallbackColor;
+            ApplyColorsToButton(nodeButton, fallbackColor);
+            if (label != null)
+            {
+                label.gameObject.SetActive(true);
+                label.text = GetLabelText(node);
+                label.color = shouldGrey ? new Color(0.8f, 0.8f, 0.8f) : (node.type == NodeType.Event ? Color.black : Color.white);
+            }
         }
 
         // 每次调用 CreateNodeButton 时，node 都是独立的参数，所以每个按钮的 lambda 都记住自己对应的那个节点，不会互相串。
         nodeButton.onClick.AddListener(() => OnNodeButtonClicked(node));
+    }
+
+    /// <summary>
+    /// 根据节点类型返回对应的图标 Sprite（Boss 只返回一区、二区 Boss 的图标）。
+    /// 调用时机：GetNodeIcon 里判断完是不是最终 Boss 之后调用。
+    /// 参数 nodeType：节点类型。返回值：这种节点对应的图标；没配置时返回 null。
+    /// </summary>
+    Sprite GetNodeIconByType(NodeType nodeType)
+    {
+        switch (nodeType)
+        {
+            case NodeType.Battle:
+                return battleNodeIcon;
+            case NodeType.Elite:
+                return eliteNodeIcon;
+            case NodeType.Event:
+                return eventNodeIcon;
+            case NodeType.Rest:
+                return restNodeIcon;
+            case NodeType.Reward:
+                return rewardNodeIcon;
+            case NodeType.Boss:
+                return bossNodeIcon;
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// 根据节点返回对应的图标 Sprite。普通节点按类型取，Boss 节点还要看是不是第三区域最终 Boss。
+    /// 调用时机：CreateNodeButton 里给按钮生成图标时调用。
+    /// 参数 node：要显示的节点。返回值：这个节点对应的图标；没配置时返回 null。
+    /// </summary>
+    Sprite GetNodeIcon(MapNode node)
+    {
+        if (node == null)
+        {
+            return null;
+        }
+        if (node.type == NodeType.Boss && node.sector == MapGenerator.TotalSectorCount)
+        {
+            return bossFinalNodeIcon;
+        }
+        return GetNodeIconByType(node.type);
     }
 
     /// <summary>
@@ -376,6 +473,9 @@ public class MapUIController : MonoBehaviour
         }
 
         Debug.Log("准备进入节点：Sector " + node.sector + ", Floor " + node.floorInSector + ", 类型：" + node.type.ToString());
+
+        // 第 13-6 步：点开任意地图节点开始新的流程时，先清掉上一场“事件战斗”的上下文，避免影响这次战斗的判定和奖励。
+        GameManager.Instance.ClearEventBattleContext();
 
         // 不管是哪种节点，进入时都把它记成“当前所在节点”，供共享功能行显示当前位置、继续游戏时定位。
         GameManager.Instance.currentNode = node;
@@ -415,6 +515,16 @@ public class MapUIController : MonoBehaviour
             // 进入新的休息节点前清掉上一次的休息进度，保证这个休息区能重新自动回血、重新二选一。
             GameManager.Instance.ResetRestProgress();
             SceneManager.LoadScene(RestSceneName);
+            return;
+        }
+
+        if (node.type == NodeType.Reward)
+        {
+            // 奖励节点：在当前地图场景里弹出奖励弹窗（信用点 + 硬件三选一），全部领完或直接点“继续”推进节点。
+            // 记下当前节点和恢复点，暂时退出再继续游戏时重新打开同一个奖励节点弹窗。
+            GameManager.Instance.pendingMapNode = node;
+            GameManager.Instance.resumePoint = ResumePoint.RewardNode;
+            OpenRewardNodePopup(node);
             return;
         }
 
@@ -516,6 +626,8 @@ public class MapUIController : MonoBehaviour
                     topBar.transform.SetAsLastSibling();
                 }
             }
+            // 第 10-6 小步：如果这个选项打开了商店（N7），商店会盖在事件面板上面，这里把它重新提到最上层。
+            ShopPopupController.BringToFront();
         });
     }
 
@@ -543,6 +655,81 @@ public class MapUIController : MonoBehaviour
         if (eventPanel != null)
         {
             eventPanel.Hide();
+        }
+
+        RebuildMapButtons();
+    }
+
+    /// <summary>
+    /// 打开奖励节点弹窗。第一次调用时在 MapCanvas 下创建一个奖励节点弹窗，之后复用。
+    /// 调用时机：玩家点击奖励节点时；以及从奖励节点弹窗暂时退出后点继续游戏回到地图时。
+    /// 参数 node：要显示的奖励节点。第一次进入时由 GameManager.EnsureRewardNodePools 生成固定奖池并存进节点；
+    /// 之后再次打开（包括暂退恢复）沿用节点上已有的奖池和已领取状态，不刷新。
+    /// 副作用：创建或显示奖励节点弹窗，保证顶栏在弹窗上方仍可以点。
+    /// </summary>
+    void OpenRewardNodePopup(MapNode node)
+    {
+        if (node == null || GameManager.Instance == null)
+        {
+            return;
+        }
+
+        if (rewardNodePopup == null)
+        {
+            Canvas canvas = FindObjectOfType<Canvas>();
+            if (canvas == null)
+            {
+                Debug.LogError("MapScene 里没有 Canvas，无法创建奖励节点弹窗。");
+                return;
+            }
+
+            Font font = GetSceneChineseFont();
+            rewardNodePopup = RewardNodePopupController.Create(canvas.transform, font);
+        }
+
+        // 第一次进入时生成固定奖池；已经生成过就直接沿用（不重抽）。
+        GameManager.Instance.EnsureRewardNodePools(node);
+
+        rewardNodePopup.Show(node, OnRewardNodePopupFinished);
+
+        TopBarController topBar = FindObjectOfType<TopBarController>();
+        if (topBar != null)
+        {
+            topBar.transform.SetAsLastSibling();
+        }
+    }
+
+    /// <summary>
+    /// 奖励节点弹窗里点“继续”后回调。把当前奖励节点标记完成、推进地图进度、关掉弹窗并刷新地图按钮。
+    /// 调用时机：玩家在奖励节点弹窗底部点“继续”时，由 RewardNodePopupController 通过回调调用。
+    /// 没有参数，也没有返回值。副作用：地图进度推进一层，currentNode/pendingMapNode 清空，resumePoint 回到 Map。
+    /// 为什么不管奖励有没有全部领完都能点“继续”：设计者要求“全部领完或放弃后点继续推进节点”，
+    /// 玩家可以不要某份奖励直接往前走，未领的奖池随节点标记已访问后不会再出现，不会漏刷。
+    /// </summary>
+    void OnRewardNodePopupFinished()
+    {
+        if (GameManager.Instance == null)
+        {
+            return;
+        }
+
+        MapNode finishedNode = GameManager.Instance.currentNode;
+        if (finishedNode == null)
+        {
+            finishedNode = GameManager.Instance.pendingMapNode;
+        }
+
+        GameManager.Instance.pendingMapNode = null;
+        GameManager.Instance.currentNode = null;
+        GameManager.Instance.resumePoint = ResumePoint.Map;
+        if (finishedNode != null && finishedNode.type == NodeType.Reward)
+        {
+            GameManager.Instance.CompleteNode(finishedNode);
+        }
+
+        if (rewardNodePopup != null)
+        {
+            rewardNodePopup.Hide();
         }
 
         RebuildMapButtons();
@@ -603,6 +790,8 @@ public class MapUIController : MonoBehaviour
                 return restColor;
             case NodeType.Event:
                 return eventColor;
+            case NodeType.Reward:
+                return rewardColor;
             default:
                 return bossColor;
         }
@@ -618,7 +807,7 @@ public class MapUIController : MonoBehaviour
         string sectorName = sectorChineseNames[node.sector - 1];
         string typeName = GetNodeChineseName(node);
 
-        if (node.type == NodeType.Boss)
+        if (node.type == NodeType.Boss || node.type == NodeType.Reward)
         {
             return sectorName + " 第" + node.floorInSector + "层 " + typeName;
         }
@@ -644,6 +833,8 @@ public class MapUIController : MonoBehaviour
                 return "未知事件";
             case NodeType.Rest:
                 return "休息区";
+            case NodeType.Reward:
+                return "奖励节点";
             case NodeType.Boss:
                 return node.sector == MapGenerator.TotalSectorCount ? "大Boss" : "Boss";
             default:

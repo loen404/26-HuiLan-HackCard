@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_46_DecoyThread
+  m_EditorClassIdentifier: 
+  cardName: "\u8BF1\u9975\u7EBF\u7A0B"
+  description: "\u53EC\u5524\u4E00\u4E2A\u5632\u8BBD\u5B50\u7EBF\u7A0B\uFF1A\u653B\u51FB
+    0\u3001\u751F\u547D 16\u3001\u6301\u7EED 3 \u56DE\u5408\uFF1B\u573A\u4E0A\u6709\u5632\u8BBD\u5B50\u7EBF\u7A0B\u65F6\uFF0C\u602A\u7269\u7684\u653B\u51FB\u5FC5\u987B\u5148\u6253\u5728\u5632\u8BBD\u5B50\u7EBF\u7A0B\u4E0A\u3002"
+  rarity: 1
+  computeCost: 0
+  bandwidthCost: 2
+  damage: 0
+  defense: 0
+  targetType: 0
+  effects:
+  - effectType: 4
+    amount: 0
+    summonHealth: 16
+    summonActions: 3
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 1
+  tags: 02000000
+  selfRetain: 0
+  oneTime: 0
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: 3e10c7914ceac3c4b8448be0f3be14a8, type: 3}

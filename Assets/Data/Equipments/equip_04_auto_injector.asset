@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f3e65191f357564ba3af115f36de616, type: 3}
+  m_Name: equip_04_auto_injector
+  m_EditorClassIdentifier: 
+  number: 4
+  equipmentName: "\u81EA\u52A8\u6CE8\u5165\u5668"
+  tier: 0
+  price: 75
+  iconSprite: {fileID: 21300000, guid: fea116f57726c82438ce009383199eda, type: 3}
+  effectType: 4
+  effectText: "\u73A9\u5BB6\u56DE\u5408\u5F00\u59CB\u65F6\u5BF9\u968F\u673A\u4E00\u4F4D\u654C\u65B9\u5355\u4F4D\u65BD\u52A0
+    1 \u5C42\u8815\u866B\u3002"
+  description: "\u4F1A\u81EA\u52A8\u5BFB\u627E\u6700\u677E\u52A8\u7684\u7AEF\u53E3\uFF0C\u6BCF\u56DE\u5408\u5B9A\u65F6\u5F80\u91CC\u9762\u585E\u4E00\u5C0F\u6BB5\u8815\u866B\u4EE3\u7801\u3002"

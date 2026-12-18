@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f3e65191f357564ba3af115f36de616, type: 3}
+  m_Name: equip_13_hatch_pod
+  m_EditorClassIdentifier: 
+  number: 13
+  equipmentName: "\u9884\u8F7D\u5B75\u5316\u4ED3"
+  tier: 1
+  price: 120
+  iconSprite: {fileID: 21300000, guid: 8109af803f284376ac249f4edce3ddf8, type: 3}
+  effectType: 13
+  effectText: "\u8FDB\u5165\u6218\u6597\u65F6\u7ACB\u5373\u53EC\u5524\u4E00\u4E2A\u653B\u51FB
+    6\u3001\u751F\u547D 8\u3001\u6301\u7EED 3 \u56DE\u5408\u7684\u5B50\u7EBF\u7A0B\uFF08\u7B49\u540C\u3010\u5B88\u62A4\u8FDB\u7A0B\u3011\u53EC\u5524\u7684\u5B50\u7EBF\u7A0B\uFF09\u3002"
+  description: "\u6218\u6597\u4E00\u6253\u54CD\u5C31\u81EA\u52A8\u5F39\u51FA\u4E00\u4E2A\u5DF2\u7ECF\u9884\u70ED\u597D\u7684\u5B50\u7EBF\u7A0B\u3002"

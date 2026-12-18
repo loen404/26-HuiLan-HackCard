@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_39_WormReplicate
+  m_EditorClassIdentifier: 
+  cardName: "\u8815\u866B\u590D\u5236"
+  description: "\u4F7F\u76EE\u6807\u8EAB\u4E0A\u7684\u8815\u866B\u5C42\u6570\u7FFB\u500D\uFF08\u5C42\u6570\u4E3A
+    0 \u65F6\u65E0\u4E8B\u53D1\u751F\uFF09\u3002"
+  rarity: 1
+  computeCost: 0
+  bandwidthCost: 2
+  damage: 0
+  defense: 0
+  targetType: 1
+  effects:
+  - effectType: 29
+    amount: 0
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 03000000
+  selfRetain: 0
+  oneTime: 0
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: 52e3f4af0b9820f43a03adaa80fc629c, type: 3}

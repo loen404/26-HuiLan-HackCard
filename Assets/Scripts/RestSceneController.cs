@@ -6,14 +6,14 @@ using UnityEngine.SceneManagement;
 /// 休息区场景控制器。挂在 RestScene 的 RestCanvas 上。
 /// 休息区是“现实场景”：黑客暂时退出入侵，回到自己的终端前歇一口气。
 /// 负责“警戒值系统”相关的部分：
-///   1. 进入休息区时自动回复生命上限 20% 的血（只回一次，向上取整；暂时退出再继续不重复回血）。
-///   2. 让玩家在“进入线上黑市”和“更换跳板节点（降低警戒 15）”之间二选一（只能选一次）。
+///   1. 进入休息区时自动回复生命上限 25% 的血（只回一次，向上取整；暂时退出再继续不重复回血）。
+///   2. 让玩家在“进入线上黑市”和“更换跳板节点（降低警戒 20）”之间二选一（只能选一次）。
 ///      线上黑市界面是第 10 步的内容，这里先做一个占位提示按钮，点了之后把选择记成“选了线上黑市”，不能再改选。
 ///   3. 点“返回地图”推进当前休息节点并切回 MapScene。
 /// 界面里的旁白文字和选项按钮由代码动态生成在 RestCanvas 下，原来的占位文字会被隐藏。
 /// 文案约定（设计者要求）：休息区属于非战斗界面，生命、警戒值、信用点都在顶栏显示，这里不再重复显示数值；
 /// 所有文字按剧情里“主角是黑客、正在入侵数据防火墙”的第一人称/旁白口吻写，不按对游戏玩家的口吻写；
-/// 需要解释数值效果的地方放在按钮文字后面的小括号里（例如“更换跳板节点（警戒 -15）”）。
+/// 需要解释数值效果的地方放在按钮文字后面的小括号里（例如“更换跳板节点（警戒 -20）”）。
 ///
 /// 和哪些脚本配合：GameManager（读取/修改本局生命、警戒值、restHealApplied/restChoiceMade/restChoice/restHealAmount），
 /// MapUIController（进入休息节点前调用 ResetRestProgress 清空进度，点返回时由这里推进节点），
@@ -53,7 +53,7 @@ public class RestSceneController : MonoBehaviour
     private Text narrationText;   // 顶部旁白文字：你经过哪里、恢复了多少血量（剧情口吻，不显示生命/警戒/信用点数值）
     private Text messageText;     // 中间提示文字：现在是进入线上黑市还是更换跳板节点
     private Button shopButton;    // “进入线上黑市”按钮（第 10 步前是占位提示）
-    private Button reduceButton;  // “更换跳板节点（警戒 -15）”按钮
+    private Button reduceButton;  // “更换跳板节点（警戒 -20）”按钮
 
     /// <summary>
     /// 场景开始时 Unity 自动调用一次。绑定返回按钮，确认停在休息节点，处理进休息区自动回血，并生成二选一界面。
@@ -101,6 +101,16 @@ public class RestSceneController : MonoBehaviour
 
         // 动态生成休息区的状态文字和两个选项按钮。
         BuildRestInterface();
+
+        // 第 10-5 小步：暂时退出再继续游戏回到休息区时，如果之前选了“进入线上黑市”，把商店重新打开。
+        if (GameManager.Instance.restChoiceMade && GameManager.Instance.restChoice == ChoiceShop)
+        {
+            Canvas resumeCanvas = GetComponent<Canvas>();
+            string resumeKey = "rest-" + GameManager.Instance.currentSector + "-" + (GameManager.Instance.currentNode != null
+                ? GameManager.Instance.currentNode.sector + "-" + GameManager.Instance.currentNode.floorInSector + "-" + GameManager.Instance.currentNode.lane
+                : "default");
+            ShopPopupController.Open(resumeCanvas, GameFonts.GetFont(FindSceneSimHeiFont()), resumeKey, GameManager.Instance.currentSector);
+        }
     }
 
     /// <summary>
@@ -118,11 +128,11 @@ public class RestSceneController : MonoBehaviour
     }
 
     /// <summary>
-    /// 处理进入休息区时的自动回血：回复生命上限的 20%（向上取整），每次休息只回一次。
+    /// 处理进入休息区时的自动回血：回复生命上限的 25%（向上取整），每次休息只回一次。
     /// 调用时机：Start 里调用一次。
     /// 没有参数，也没有返回值。
     /// 副作用：修改 GameManager.playerCurrentHealth 和 GameManager.restHealApplied，打印日志。
-    /// 为什么用 Mathf.CeilToInt：规则要求所有小数都向上取整（例如 75×0.2=15 正好整数；以后上限变了也不会漏掉零头）。
+    /// 为什么用 Mathf.CeilToInt：规则要求所有小数都向上取整（例如 90×0.25=22.5 向上取整为 23；以后上限变了也不会漏掉零头）。
     /// </summary>
     void ApplyRestHealOnce()
     {
@@ -152,7 +162,7 @@ public class RestSceneController : MonoBehaviour
     /// 这里不再用代码画假桌面）。界面上只有三样东西：
     ///   - 上方旁白：你经过哪里、恢复了多少血量；
     ///   - 中间提示：现在是进入线上黑市，还是更换跳板节点；
-    ///   - 三个一样大的按钮：并排的“进入线上黑市”“更换跳板节点（警戒 -15）”，以及它们下方居中的“重新接入防火墙”（返回地图）。
+    ///   - 三个一样大的按钮：并排的“进入线上黑市”“更换跳板节点（警戒 -20）”，以及它们下方居中的“重新接入防火墙”（返回地图）。
     /// 调用时机：Start 里回血之后调用一次。
     /// 没有参数，也没有返回值。副作用：在 Canvas 下新增旁白、提示、两个选项按钮，并把返回按钮移到下方居中改成“重新接入防火墙”。
     /// 为什么不显示生命/警戒/信用点：这三个数值在共享顶栏里已经有了，休息区再写一遍是重复信息。
@@ -296,14 +306,22 @@ public class RestSceneController : MonoBehaviour
 
         GameManager.Instance.restChoiceMade = true;
         GameManager.Instance.restChoice = ChoiceShop;
-        Debug.Log("休息区选择：进入线上黑市（第 10 步接入黑市界面，当前为占位）。");
+        Debug.Log("休息区选择：进入线上黑市。");
         RefreshRestUi();
+
+        // 第 10-5 小步：打开线上黑市商店弹窗（半透明面板，露出背景和顶栏）。
+        // 商店会话标识用当前区域 + 节点位置，暂时退出再继续回来时沿用同一份商品（只重置已购状态）。
+        Canvas canvas = GetComponent<Canvas>();
+        string shopKey = "rest-" + GameManager.Instance.currentSector + "-" + (GameManager.Instance.currentNode != null
+            ? GameManager.Instance.currentNode.sector + "-" + GameManager.Instance.currentNode.floorInSector + "-" + GameManager.Instance.currentNode.lane
+            : "default");
+        ShopPopupController.Open(canvas, GameFonts.GetFont(FindSceneSimHeiFont()), shopKey, GameManager.Instance.currentSector);
     }
 
     /// <summary>
-    /// 点“更换跳板节点”按钮时调用。把本局警戒值减少 15 并锁定选项。
-    /// 调用时机：玩家点“更换跳板节点（警戒 -15）”按钮时，由按钮事件调用。
-    /// 没有参数，也没有返回值。副作用：调用 ChangeThreat(-15)（结果自动夹在 0~100），restChoiceMade 变 true、restChoice 变 2，界面刷新。
+    /// 点“更换跳板节点”按钮时调用。把本局警戒值减少 20 并锁定选项。
+    /// 调用时机：玩家点“更换跳板节点（警戒 -20）”按钮时，由按钮事件调用。
+    /// 没有参数，也没有返回值。副作用：调用 ChangeThreat(-20)（结果自动夹在 0~100），restChoiceMade 变 true、restChoice 变 2，界面刷新。
     /// </summary>
     void OnReduceThreatClicked()
     {

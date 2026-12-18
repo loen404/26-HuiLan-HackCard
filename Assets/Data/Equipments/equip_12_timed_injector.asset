@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f3e65191f357564ba3af115f36de616, type: 3}
+  m_Name: equip_12_timed_injector
+  m_EditorClassIdentifier: 
+  number: 12
+  equipmentName: "\u5B9A\u65F6\u6CE8\u5165\u5668"
+  tier: 1
+  price: 125
+  iconSprite: {fileID: 21300000, guid: 83ee9d24fccf4ac88c6816c00c8566a2, type: 3}
+  effectType: 12
+  effectText: "\u73A9\u5BB6\u5728\u5076\u6570\u56DE\u5408\u5F00\u59CB\u65F6\u83B7\u5F97\u4E00\u5F20\u3010\u4E00\u6B21\u6027\u3011\u7684\u3010\u8815\u866B\u6CE8\u5165\u3011\uFF08#35
+    \u7684\u4E34\u65F6\u7248\u672C\uFF09\u3002"
+  description: "\u8BBE\u5B9A\u597D\u8282\u62CD\u7684\u6CE8\u5165\u6CF5\uFF0C\u6BCF\u9694\u4E00\u4E2A\u56DE\u5408\u5C31\u81EA\u52A8\u5F80\u5BF9\u9762\u585E\u4E00\u4EFD\u8815\u866B\u6837\u672C\u3002"

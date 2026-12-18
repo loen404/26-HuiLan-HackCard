@@ -1,5 +1,7 @@
+using System.Collections.Generic;
+
 /// <summary>
-/// 地图上节点的类型。节点只有这五种：普通战斗、精英战斗、未知事件、休息区、Boss。
+/// 地图上节点的类型。普通战斗、精英战斗、未知事件、休息区、Boss，外加一区/二区首层专属的奖励节点。
 /// 枚举只是一组固定名字，代码里写 NodeType.Battle 即可，不用手打字符串。
 /// </summary>
 public enum NodeType
@@ -8,7 +10,8 @@ public enum NodeType
     Elite,  // 精英战斗，比普通战斗更难，奖励更好（界面显示为紫色）
     Event,  // 未知事件，会随机发生一件事（界面显示为黄色）
     Rest,   // 休息区，可以在这里买装备、回血（界面显示为绿色）
-    Boss    // 区域最后一关的首领（界面显示为黑色）。区域 3 的 Boss 是最终大 Boss
+    Boss,   // 区域最后一关的首领（界面显示为黑色）。区域 3 的 Boss 是最终大 Boss
+    Reward  // 奖励节点：只出现在第一、第二区域的首层，进入后直接领取信用点和硬件三选一
 }
 
 /// <summary>
@@ -42,6 +45,7 @@ public class MapNode
     public CardData[] resolvedOptionCards; // 仅事件节点有意义：进入事件时给“获得【XXX】”这类选项抽定的具体程序，下标和选项下标一一对应，没有抽定具体程序的选项对应位置为 null。进入事件后只确定一次，暂时退出再继续也不会重新抽
     public int eventChosenOption; // 仅事件节点有意义：已经选了第几个选项，-1 表示还没选。暂时退出再继续时用它恢复“结果显示阶段”，不会让玩家重新选
     public string eventResultText; // 仅事件节点有意义：选完选项后的结果文本（含实际发生的摘要）。暂时退出再继续时显示同一份结果
+    public List<RewardPool> rewardPools; // 仅奖励节点有意义：进入奖励节点时生成并保存的固定奖池（信用点 + 硬件三选一）。第一次进入时生成，之后暂时退出再继续都沿用这一份，不会重新抽；非奖励节点为 null
 
     /// <summary>
     /// 创建一个新节点，并把类型、区域、层数、左右路记录下来。

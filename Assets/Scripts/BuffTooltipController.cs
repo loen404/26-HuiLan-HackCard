@@ -242,6 +242,26 @@ public class BuffTooltipController : MonoBehaviour
                 builder.Append("\n没有持续时间限制。");
             }
         }
+        else if (type == BuffType.Weaken)
+        {
+            // 第 12-6-1 小步：虚弱只有持续时间、没有层数。说明里写明效果和剩余回合。
+            builder.AppendLine("虚弱");
+            builder.Append("最终伤害 ×75%（先算强化加成，再乘 75%），没有层数，只看持续时间。");
+            foreach (BuffEntry entry in entries)
+            {
+                if (entry.remainingTurns >= 0)
+                {
+                    builder.Append("\n剩余 " + entry.remainingTurns + " 回合。");
+                    break;
+                }
+            }
+        }
+        else if (type == BuffType.Taunt)
+        {
+            // 第 13 步：嘲讽（永久、无层数）。写明对玩家选目标和子线程攻击的约束。
+            builder.AppendLine("嘲讽");
+            builder.Append("出场自带，永久有效、没有层数。场上存在带嘲讽的敌人时，玩家需要选择单体目标的程序只能选它，子线程的攻击也会优先打它。");
+        }
         else
         {
             builder.AppendLine(type.ToString() + "（当前 " + totalStacks + " 层）");

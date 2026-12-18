@@ -123,6 +123,13 @@ public class BattleUITest : MonoBehaviour
     const float HandRowWidth = 1560f;
     const float HandRowHeight = 230f;
 
+    // 手牌悬停放大预览的尺寸（2:3，和卡牌底板比例一致）和离底部一排的距离。
+    // 说明：平时手牌是 150x225 的小牌（只显示名字和费用），鼠标停在牌上时在这张牌上方弹出 300x450 的放大预览，
+    // 显示名称、费用和实时计算的完整描述。预览不接收鼠标射线，所以不会阻挡点击或影响移出事件。
+    const float HandPreviewWidth = 300f;
+    const float HandPreviewHeight = 450f;
+    const float HandPreviewGap = 12f;
+
     // 弹窗里文字的字号。
     const int PopupFontSize = 24;
 
@@ -189,8 +196,24 @@ public class BattleUITest : MonoBehaviour
     // 当前显示的手牌按钮。下标和 BattleManager.hand 的下标一一对应，点击时就靠这个下标找到对应的牌。
     readonly List<Button> handButtons = new List<Button>();
 
-    // 上一次生成手牌按钮时手牌的样子。手牌内容变了才重新生成，没变就不动，避免每帧销毁再创建。
-    readonly List<CardData> lastBuiltHand = new List<CardData>();
+    // 手牌悬停放大预览的根物体（Image，2:3 竖版，默认隐藏）。鼠标停在某张手牌上时在它上方显示，
+    // 显示程序名、费用和完整描述（伤害等数值按玩家强化层数实时计算）。整个预览都不接收鼠标射线。
+    RectTransform handCardPreview;
+
+    // 预览里的标题（程序名）、费用行、描述文字（改用 CardFaceBuilder 绘制卡面后这三个字段不再使用，保留声明避免旧引用报错）。
+    Text handCardPreviewTitle;
+    Text handCardPreviewCost;
+    Text handCardPreviewDesc;
+
+    // 悬停预览里当前已构建好的卡面（CardFaceBuilder 返回的根）和它对应的卡牌数据。
+    RectTransform handCardPreviewFaceRoot;
+    CardData handCardPreviewFaceCard;
+
+    // 当前鼠标停在哪张手牌上（手牌下标），-1 表示没有悬停。
+    int hoveredHandIndex = -1;
+
+    // 上一次生成手牌按钮时手牌的样子（按牌实例记录）。手牌内容变了才重新生成，没变就不动，避免每帧销毁再创建。
+    readonly List<CardInstance> lastBuiltHand = new List<CardInstance>();
 
     // 手牌区域的物体。手牌按钮都生成在它下面。
     RectTransform handRow;
@@ -272,6 +295,17 @@ public class BattleUITest : MonoBehaviour
             topBar = FindObjectOfType<TopBarController>();
         }
 
+        // 第 14 步美术接入：先在最底层铺一张全屏战斗背景图（按战斗类型和区域选图），再搭其他界面。
+        Canvas battleCanvas = GetComponent<Canvas>();
+        if (battleCanvas == null)
+        {
+            battleCanvas = FindObjectOfType<Canvas>();
+        }
+        if (battleCanvas != null && battleManager != null)
+        {
+            GameBackgrounds.CreateFullScreenBackground(battleCanvas, battleManager.GetCurrentBattleBackgroundName(), 0);
+        }
+
         // 顺序：先补齐数值文字，再统一换字体，然后搭底部一排（它会用到结束回合按钮），最后做弹窗。
         // 弹窗最后创建，层级在最上面，才能盖住其他界面。
         CreateMissingStatusTexts();
@@ -284,6 +318,20 @@ public class BattleUITest : MonoBehaviour
         CreatePilePopup();
         CreateDefeatPopup();
         CreateVictoryPopup();
+        CreateHandCardPreview();
+
+        // 第 12-5-2 小步：把本界面的 Canvas 和字体交给 BattleManager，供它打开战斗内选牌弹窗时使用。
+        if (battleManager != null)
+        {
+            if (battleManager.battleCanvas == null)
+            {
+                battleManager.battleCanvas = GetComponent<Canvas>();
+            }
+            if (battleManager.chineseFont == null)
+            {
+                battleManager.chineseFont = chineseFont;
+            }
+        }
 
         isReady = true;
     }
@@ -335,8 +383,11 @@ public class BattleUITest : MonoBehaviour
         RebuildHandIfChanged();
         RefreshStatusText();
         RefreshSummonIcons();
+        // 第 13 步：怪物被打到半血以下时立刻切狂暴循环并刷新意图图标，不等下个回合。
+        battleManager.SyncEnrageAndIntents();
         RefreshEnemyArea();
         RefreshHandButtons();
+        RefreshHandCardPreview();
         RefreshPileLabels();
         RefreshEndTurnButton();
     }
@@ -617,6 +668,7 @@ public class BattleUITest : MonoBehaviour
     void ShowDefeatPopup()
     {
         ClearTargetSelection();
+        HideHandCardPreview();
         BuffTooltipController.Hide();
         SummonTooltipController.Hide();
 
@@ -625,6 +677,8 @@ public class BattleUITest : MonoBehaviour
         {
             pilePopupRoot.SetActive(false);
         }
+        // 第 12-5-2 小步：战斗内选牌弹窗也顺手关掉，否则会残留在新弹窗上。
+        BattleCardChoicePopupController.Close();
 
         // 禁用所有战斗按钮，防止玩家在失败后还能点牌、点怪物、结束回合或看牌堆。
         SetCombatButtonsInteractable(false);
@@ -656,6 +710,7 @@ public class BattleUITest : MonoBehaviour
     {
         combatUiHiddenForReward = true;
         ClearTargetSelection();
+        HideHandCardPreview();
         BuffTooltipController.Hide();
         SummonTooltipController.Hide();
 
@@ -663,6 +718,8 @@ public class BattleUITest : MonoBehaviour
         {
             pilePopupRoot.SetActive(false);
         }
+        // 第 12-5-2 小步：奖励面板弹出前关掉战斗内选牌弹窗。
+        BattleCardChoicePopupController.Close();
 
         SetCombatButtonsInteractable(false);
 
@@ -822,6 +879,7 @@ public class BattleUITest : MonoBehaviour
     void ShowVictoryPopup()
     {
         ClearTargetSelection();
+        HideHandCardPreview();
         BuffTooltipController.Hide();
         SummonTooltipController.Hide();
 
@@ -829,6 +887,8 @@ public class BattleUITest : MonoBehaviour
         {
             pilePopupRoot.SetActive(false);
         }
+        // 第 12-5-2 小步：通关弹窗弹出前关掉战斗内选牌弹窗。
+        BattleCardChoicePopupController.Close();
 
         SetCombatButtonsInteractable(false);
 
@@ -884,14 +944,26 @@ public class BattleUITest : MonoBehaviour
 
         for (int handIndex = 0; handIndex < battleManager.hand.Count; handIndex++)
         {
-            CardData card = battleManager.hand[handIndex];
+            CardInstance instance = battleManager.hand[handIndex];
+            CardData card = instance != null ? instance.data : null;
 
             // 循环变量每次都会变，所以先把当前序号复制到一个新变量里，按钮的点击回调才会记住自己对应的那一张。
             int capturedIndex = handIndex;
 
-            Button cardButton = CreateButton(handRow, BuildCardLabel(card), () => OnHandCardClicked(capturedIndex), HandCardWidth, HandCardHeight, out _);
+            // 手牌按钮不再用纯文字，而是用 CardFaceBuilder 按方案 B 拼出完整卡面（卡图 + 品质基底 + 名字 + 两颗菱形费用）。
+            // 小牌平时不显示描述，描述放在鼠标悬停的放大预览里。
+            Button cardButton = CreateCardFaceButton(handRow, card, HandCardWidth, HandCardHeight, () => OnHandCardClicked(capturedIndex));
+
+            // 给手牌按钮挂悬停触发器：鼠标移入/移出时通知 BattleUITest 显示或隐藏放大预览。
+            HandCardHoverTrigger hoverTrigger = cardButton.gameObject.AddComponent<HandCardHoverTrigger>();
+            hoverTrigger.Bind(capturedIndex, OnHandCardHoverEnter, OnHandCardHoverExit);
+
             handButtons.Add(cardButton);
         }
+
+        // 手牌重新生成后，之前记录的悬停下标可能已经失效，先清掉，等下一帧鼠标移入再重新记录。
+        hoveredHandIndex = -1;
+        HideHandCardPreview();
 
         lastBuiltHand.Clear();
         lastBuiltHand.AddRange(battleManager.hand);
@@ -921,18 +993,167 @@ public class BattleUITest : MonoBehaviour
     }
 
     /// <summary>
+    /// 在 Canvas 下创建手牌悬停放大预览（默认隐藏）。预览由背景板 + 标题（程序名）+ 费用行 + 描述文字组成，
+    /// 整体不接收鼠标射线，所以不会挡住别的按钮，也不会导致鼠标移入后又立刻触发移出。
+    /// 调用时机：Awake 里最后创建（放在失败/通关弹窗之前也无妨，因为它是隐藏且不挡射线的；这里放在弹窗创建之后，
+    /// 视觉上在弹窗之下，弹窗显示时会盖住它）。
+    /// 没有参数，也没有返回值。副作用：在 Canvas 下新增 HandCardPreview 物体及其子文字。
+    /// 为什么要放大预览而不是手牌直接做大：平时 10 张小牌 150x225 正好排满底部一排，做大会放不下；
+    /// 悬停时放大到 300x450 就能看清完整描述。
+    /// </summary>
+    void CreateHandCardPreview()
+    {
+        GameObject previewObject = new GameObject("HandCardPreview", typeof(RectTransform), typeof(Image));
+        previewObject.transform.SetParent(transform, false);
+        handCardPreview = previewObject.GetComponent<RectTransform>();
+        handCardPreview.anchorMin = new Vector2(0.5f, 0f);
+        handCardPreview.anchorMax = new Vector2(0.5f, 0f);
+        handCardPreview.pivot = new Vector2(0.5f, 0f);
+        handCardPreview.sizeDelta = new Vector2(HandPreviewWidth, HandPreviewHeight);
+        handCardPreview.anchoredPosition = new Vector2(0f, BottomRowBottomMargin + BottomRowHeight + HandPreviewGap);
+
+        Image previewImage = previewObject.GetComponent<Image>();
+        // 改用方案 B 的卡面绘制后，预览根物体只需要一张透明底板：卡面（卡图 + 品质基底 + 名字 + 两颗菱形费用 + 描述）在每次显示时由 CardFaceBuilder 拼出来。
+        previewImage.color = new Color(1f, 1f, 1f, 0f);
+        previewImage.raycastTarget = false;
+
+        previewObject.SetActive(false);
+    }
+
+    /// <summary>
+    /// 鼠标移入某张手牌时由 HandCardHoverTrigger 调用。记录悬停的手牌下标，放大预览的显示由每帧的 RefreshHandCardPreview 统一判断。
+    /// 调用时机：鼠标指针进入某张手牌按钮时。
+    /// 参数 handIndex：手牌下标。没有返回值。副作用：修改 hoveredHandIndex。
+    /// </summary>
+    void OnHandCardHoverEnter(int handIndex)
+    {
+        hoveredHandIndex = handIndex;
+    }
+
+    /// <summary>
+    /// 鼠标移出某张手牌时由 HandCardHoverTrigger 调用。只有移出的正是当前悬停的那张牌时才清空下标，
+    /// 避免手牌位置变化时旧的移出事件把新悬停的牌清掉。
+    /// 调用时机：鼠标指针离开某张手牌按钮时。
+    /// 参数 handIndex：手牌下标。没有返回值。副作用：可能把 hoveredHandIndex 重置为 -1 并隐藏预览。
+    /// </summary>
+    void OnHandCardHoverExit(int handIndex)
+    {
+        if (hoveredHandIndex == handIndex)
+        {
+            hoveredHandIndex = -1;
+            HideHandCardPreview();
+        }
+    }
+
+    /// <summary>
+    /// 每帧刷新手牌悬停放大预览：根据当前状态决定显示还是隐藏，并更新预览里的标题、费用和动态描述。
+    /// 调用时机：Update 每帧调用。
+    /// 没有参数，也没有返回值。副作用：修改预览的显隐、位置和文字。
+    /// 显示条件（设计者确认）：
+    ///   1. 当前必须是玩家出牌阶段（BattleState.PlayerTurn）；
+    ///   2. 不能正在选目标（pendingTargetHandIndex &lt; 0），也就是说“已选卡但还没选目标”时不显示；
+    ///   3. 没有打开牌堆弹窗、不是失败/通关/奖励界面（这些状态由 currentState 和 combatUiHiddenForReward 判断）；
+    ///   4. 手牌下标合法且鼠标正停在一张手牌上（hoveredHandIndex &gt;= 0）。
+    /// 简单说：只在玩家正常浏览手牌、需要看卡牌效果的时候才放大预览。
+    /// </summary>
+    void RefreshHandCardPreview()
+    {
+        if (handCardPreview == null)
+        {
+            return;
+        }
+
+        bool canPreview = isReady
+            && !combatUiHiddenForReward
+            && battleManager.currentState == BattleState.PlayerTurn
+            && pendingTargetHandIndex < 0
+            && !BattleCardChoicePopupController.IsOpen
+            && (pilePopupRoot == null || !pilePopupRoot.activeSelf)
+            && hoveredHandIndex >= 0
+            && hoveredHandIndex < battleManager.hand.Count;
+
+        if (!canPreview)
+        {
+            // 这里只把预览藏起来，不急着清空 hoveredHandIndex：
+            // 例如玩家选了卡正在选目标时暂停预览，取消选卡后鼠标还停在那张牌上，预览就能自动回来。
+            // 真正的悬停下标由鼠标移出事件或手牌重建时清空。
+            if (handCardPreview.gameObject.activeSelf)
+            {
+                handCardPreview.gameObject.SetActive(false);
+            }
+            return;
+        }
+
+        CardInstance hoveredInstance = battleManager.hand[hoveredHandIndex];
+        CardData card = hoveredInstance != null ? hoveredInstance.data : null;
+        if (card == null)
+        {
+            HideHandCardPreview();
+            return;
+        }
+
+        // 预览位置：水平居中在这张手牌按钮的正上方。手牌按钮在 handRow 里的位置按“整体居中 + 固定宽高 + 固定间距”算出来。
+        // 为什么不算 RectTransform.position：手牌区域由布局组排列，位置换算成屏幕坐标简单但容易受 Canvas 缩放影响；
+        // 这里用按钮自身的世界坐标换算成预览父物体（Canvas）下的局部坐标最稳。
+        RectTransform targetButtonRect = handButtons.Count > hoveredHandIndex && handButtons[hoveredHandIndex] != null
+            ? handButtons[hoveredHandIndex].GetComponent<RectTransform>() : null;
+        if (targetButtonRect != null && handCardPreview.parent is RectTransform parentRect)
+        {
+            Vector3 worldCenter = targetButtonRect.TransformPoint(targetButtonRect.rect.center);
+            Vector3 localCenter = parentRect.InverseTransformPoint(worldCenter);
+            handCardPreview.anchoredPosition = new Vector2(localCenter.x, handCardPreview.anchoredPosition.y);
+        }
+
+        // 按方案 B 拼出放大预览的卡面（卡图 + 品质基底 + 名字 + 两颗菱形费用 + 描述）。
+        // 同一张牌不重复重建卡面，只刷新描述文字（强化层数等会变）；换了牌才重建。
+        if (handCardPreviewFaceRoot == null || handCardPreviewFaceCard != card)
+        {
+            handCardPreviewFaceRoot = CardFaceBuilder.BuildCardFace(handCardPreview, card, HandPreviewWidth, HandPreviewHeight,
+                GetFontForText(), true, player, hoveredInstance);
+            handCardPreviewFaceCard = card;
+        }
+        else
+        {
+            CardFaceBuilder.RefreshDynamicTexts(handCardPreviewFaceRoot, card, player, hoveredInstance);
+        }
+
+        if (!handCardPreview.gameObject.activeSelf)
+        {
+            handCardPreview.gameObject.SetActive(true);
+        }
+        // 每帧把预览放到 Canvas 最上层之前要先确保它没盖住失败/通关弹窗：失败/通关弹窗还会通过自己的
+        // SetAsLastSibling 置顶，而且显示时也会调用 HideHandCardPreview，所以这里放最上层只是为了盖住其他战斗界面。
+        if (handCardPreview.GetSiblingIndex() != transform.childCount - 1)
+        {
+            handCardPreview.SetAsLastSibling();
+        }
+    }
+
+    /// <summary>
+    /// 隐藏手牌悬停放大预览并清空悬停下标。
+    /// 调用时机：移出手牌、进入选目标状态、非出牌阶段、打开弹窗、战斗失败/通关/奖励隐藏战斗界面时调用。
+    /// 没有参数，也没有返回值。副作用：预览物体隐藏，hoveredHandIndex 重置为 -1。
+    /// </summary>
+    void HideHandCardPreview()
+    {
+        hoveredHandIndex = -1;
+        handCardPreviewFaceCard = null;
+        if (handCardPreview != null && handCardPreview.gameObject.activeSelf)
+        {
+            handCardPreview.gameObject.SetActive(false);
+        }
+    }
+
+    /// <summary>
     /// 拼出手牌按钮上显示的文字：卡名加两种消耗。
     /// 调用时机：生成手牌按钮时调用。
     /// 参数 card：要显示的卡。返回值：按钮上的文字。
+    /// 注意：现在实际生成手牌时已改用 CardTextBuilder.BuildShortLabel（同样只显示名字和费用），
+    /// 这个方法保留给可能的旧调用，逻辑保持一致。
     /// </summary>
     string BuildCardLabel(CardData card)
     {
-        if (card == null)
-        {
-            return "空程序";
-        }
-
-        return card.cardName + "\n算力 " + card.computeCost + "  带宽 " + card.bandwidthCost;
+        return CardTextBuilder.BuildShortLabel(card);
     }
 
     /// <summary>
@@ -948,7 +1169,8 @@ public class BattleUITest : MonoBehaviour
             return;
         }
 
-        CardData card = battleManager.hand[handIndex];
+        CardInstance clickedInstance = battleManager.hand[handIndex];
+        CardData card = clickedInstance != null ? clickedInstance.data : null;
         if (card == null)
         {
             return;
@@ -973,7 +1195,7 @@ public class BattleUITest : MonoBehaviour
 
         // 不需要目标的卡和全体卡：直接打出。
         ClearTargetSelection();
-        battleManager.TryPlayCard(card, null);
+        battleManager.TryPlayCardInstance(clickedInstance, null);
     }
 
     /// <summary>
@@ -1026,18 +1248,29 @@ public class BattleUITest : MonoBehaviour
     {
         if (pendingTargetHandIndex >= 0 && pendingTargetHandIndex < battleManager.hand.Count)
         {
-            CardData card = battleManager.hand[pendingTargetHandIndex];
+            CardInstance pendingInstance = battleManager.hand[pendingTargetHandIndex];
+            CardData card = pendingInstance != null ? pendingInstance.data : null;
 
             // 资源不够时不让打出，也不清掉选择，让玩家看到提示后可以换一张牌。
+            // 第 12-4-2 小步：判断要用 BattleManager 的有效费用（考虑下一张牌减费/变为 0），和实际扣费保持同一套规则。
             if (card != null
-                && (player.CurrentCompute < card.computeCost || player.CurrentBandwidth < card.bandwidthCost))
+                && (player.CurrentCompute < battleManager.GetEffectiveComputeCost(card)
+                    || player.CurrentBandwidth < battleManager.GetEffectiveBandwidthCost(card)))
             {
                 Debug.Log("资源不足，打不出【" + card.cardName + "】。");
                 return;
             }
 
+            // 第 13 步嘲讽（方案 A）：场上有带嘲讽的敌人时，单体程序只能选嘲讽敌人为目标。点错时不扣资源、不清空选牌，方便玩家改点嘲讽敌人。
+            if (card != null && card.targetType == CardTargetType.SingleEnemy
+                && battleManager.HasAliveTauntEnemy() && (enemy == null || !enemy.HasTaunt()))
+            {
+                Debug.Log("场上有带嘲讽的敌人，单体程序必须先选择带嘲讽的敌人为目标。");
+                return;
+            }
+
             ClearTargetSelection();
-            battleManager.TryPlayCard(card, enemy);
+            battleManager.TryPlayCardInstance(pendingInstance, enemy);
             return;
         }
 
@@ -1067,21 +1300,38 @@ public class BattleUITest : MonoBehaviour
                 continue;
             }
 
-            CardData card = battleManager.hand[i];
+            CardInstance handInstance = battleManager.hand[i];
+            CardData card = handInstance != null ? handInstance.data : null;
+            // 第 12-4-2 小步：用有效费用判断（考虑下一张牌减费/变为 0），和实际扣费保持同一套规则。
             bool hasEnoughResources = card != null
-                && player.CurrentCompute >= card.computeCost
-                && player.CurrentBandwidth >= card.bandwidthCost;
+                && player.CurrentCompute >= battleManager.GetEffectiveComputeCost(card)
+                && player.CurrentBandwidth >= battleManager.GetEffectiveBandwidthCost(card);
 
             handButtons[i].interactable = playerCanPlay && hasEnoughResources;
 
-            // 正在选目标的卡保持高亮，方便玩家知道现在是在等自己点怪物。
-            Image buttonImage = handButtons[i].GetComponent<Image>();
-            if (buttonImage != null)
+            // 改用卡面绘制后，不再给按钮 Image 染色（会在透明窗口里露出底色），改成控制 CardFace 里的压暗/高亮覆盖层。
+            // 正在选目标的卡显示黄色高亮；资源不够或不在出牌阶段的卡显示压暗层。
+            Transform face = handButtons[i].transform.Find("CardFace");
+            if (face != null)
             {
-                bool isPendingTarget = i == pendingTargetHandIndex;
-                    buttonImage.color = isPendingTarget
-                        ? new Color(0.75f, 0.6f, 0.15f, 1f)
-                        : new Color(0.16f, 0.32f, 0.45f, 1f);
+                Transform dim = face.Find("CardDimOverlay");
+                if (dim != null)
+                {
+                    bool shouldDim = !(playerCanPlay && hasEnoughResources);
+                    if (dim.gameObject.activeSelf != shouldDim)
+                    {
+                        dim.gameObject.SetActive(shouldDim);
+                    }
+                }
+                Transform highlight = face.Find("CardHighlight");
+                if (highlight != null)
+                {
+                    bool isPendingTarget = i == pendingTargetHandIndex;
+                    if (highlight.gameObject.activeSelf != isPendingTarget)
+                    {
+                        highlight.gameObject.SetActive(isPendingTarget);
+                    }
+                }
             }
         }
     }
@@ -1332,6 +1582,15 @@ public class BattleUITest : MonoBehaviour
     }
 
     /// <summary>
+    /// 测试用：转发调用私有的 BuildSummonLines，方便临时冒烟测试检查子线程列表文案。
+    /// 调用时机：只在 TemporarySmokeTestRunner 里调用；最终会随测试一起保留或按需删除。
+    /// </summary>
+    public string BuildSummonLinesForTest()
+    {
+        return BuildSummonLines();
+    }
+
+    /// <summary>
     /// 拼出召唤物列表的显示文字。每个召唤物占一行，显示攻击、生命和剩余行动次数。
     /// 调用时机：RefreshStatusText 里调用。
     /// 返回值：多行文字。没有召唤物时显示“无”。
@@ -1340,14 +1599,14 @@ public class BattleUITest : MonoBehaviour
     {
         if (battleManager.summons.Count == 0)
         {
-            return "召唤物：无";
+            return "子线程：无";
         }
 
-        List<string> lines = new List<string> { "召唤物：" };
+        List<string> lines = new List<string> { "子线程：" };
         for (int i = 0; i < battleManager.summons.Count; i++)
         {
             SummonUnit unit = battleManager.summons[i];
-            lines.Add((i + 1) + ". " + unit.name + "  攻 " + unit.attack + "  血 " + unit.health + "  剩余行动 " + unit.actionsLeft);
+            lines.Add((i + 1) + ". " + unit.name + "  攻 " + unit.attack + "  血 " + unit.health + "  剩余持续 " + unit.actionsLeft + " 回合");
         }
 
         return string.Join("\n", lines);
@@ -1565,6 +1824,9 @@ public class BattleUITest : MonoBehaviour
                 return "防御";
             case EnemyIntent.Buff:
                 return info.buffTarget == EnemyActionTarget.Player ? "削弱" : "强化";
+            case EnemyIntent.Summon:
+                // 第 13 步：召唤意图在调试文字里叫“召唤”，界面图标仍按未知问号显示。
+                return "召唤";
             default:
                 return "未知";
         }
@@ -1583,6 +1845,12 @@ public class BattleUITest : MonoBehaviour
                 return "蠕虫";
             case BuffType.Strength:
                 return "强化";
+            case BuffType.Weaken:
+                // 第 12-6-1 小步：虚弱（只有持续时间没有层数），最终伤害 ×75%。
+                return "虚弱";
+            case BuffType.Taunt:
+                // 第 13 步：嘲讽（永久、无层数）。场上存在嘲讽敌人时，玩家单体程序只能选嘲讽敌人，子线程也优先攻击嘲讽敌人。
+                return "嘲讽";
             default:
                 return "未知";
         }
@@ -1684,6 +1952,18 @@ public class BattleUITest : MonoBehaviour
 
         Button avatarButton = avatarObject.GetComponent<Button>();
         avatarButton.targetGraphic = avatarImage;
+
+        // 怪物名字文字：没有怪物头像美术图，直接把怪物名字写在头像方块中央，点击方块仍然选中怪物。
+        // 之所以用子 Text 而不是 Button 自带的文字：按钮的文字样式会随按钮状态变色，这里单独一层更好控制。
+        Text avatarNameText = CreateText(avatarObject.transform, "", 26, TextAnchor.MiddleCenter);
+        avatarNameText.gameObject.name = "AvatarName";
+        StretchInside(avatarNameText.rectTransform);
+        avatarNameText.color = Color.white;
+        avatarNameText.fontStyle = FontStyle.Bold;
+        avatarNameText.horizontalOverflow = HorizontalWrapMode.Wrap;
+        avatarNameText.verticalOverflow = VerticalWrapMode.Overflow;
+        // 名字文字不接收射线，点击事件仍然落在头像按钮上，避免点名字选不中怪物。
+        avatarNameText.raycastTarget = false;
 
         // 点击事件不在这里绑定，而是每次刷新时按当前怪物重新绑定，避免怪物死亡、列表错位后点错目标。
 
@@ -1870,10 +2150,45 @@ public class BattleUITest : MonoBehaviour
         Transform avatar = slot.Find("Avatar");
         if (avatar != null)
         {
+            // 第 13 步嘲讽（方案 A）：玩家选中了需要单体目标的卡、且场上有嘲讽敌人时，
+            // 非嘲讽怪物的头像压暗成灰色，提示玩家必须先点带嘲讽的敌人（点击仍会被 OnEnemyClicked 拦下，这里只是视觉提示）。
+            bool pendingSingleTargetCard = false;
+            if (pendingTargetHandIndex >= 0 && pendingTargetHandIndex < battleManager.hand.Count)
+            {
+                CardInstance pendingInstance = battleManager.hand[pendingTargetHandIndex];
+                pendingSingleTargetCard = pendingInstance != null && pendingInstance.data != null
+                    && pendingInstance.data.targetType == CardTargetType.SingleEnemy;
+            }
+            bool tauntBlocked = pendingSingleTargetCard && battleManager.HasAliveTauntEnemy()
+                && (enemy == null || !enemy.HasTaunt());
+
             Image avatarImage = avatar.GetComponent<Image>();
             if (avatarImage != null)
             {
-                avatarImage.color = selectedTarget == enemy ? EnemyAvatarHighlightColor : EnemyAvatarColor;
+                if (tauntBlocked)
+                {
+                    avatarImage.color = new Color(0.45f, 0.45f, 0.48f, 1f);
+                }
+                else
+                {
+                    avatarImage.color = selectedTarget == enemy ? EnemyAvatarHighlightColor : EnemyAvatarColor;
+                }
+            }
+
+            // 怪物名字：把 enemyName 写到头像方块中央，名字为空时退回“未知程序”。
+            Transform avatarNameTransform = avatar.Find("AvatarName");
+            if (avatarNameTransform != null)
+            {
+                Text avatarNameText = avatarNameTransform.GetComponent<Text>();
+                if (avatarNameText != null)
+                {
+                    string displayName = enemy != null && !string.IsNullOrEmpty(enemy.enemyName)
+                        ? enemy.enemyName
+                        : "未知程序";
+                    avatarNameText.text = displayName;
+                    // 压暗的待选目标（嘲讽拦截）名字也用暗一点的灰色，保持视觉一致。
+                    avatarNameText.color = tauntBlocked ? new Color(0.72f, 0.72f, 0.75f, 1f) : Color.white;
+                }
             }
 
             Button avatarButton = avatar.GetComponent<Button>();
@@ -2123,6 +2438,9 @@ public class BattleUITest : MonoBehaviour
                 return info.level == EnemyIntentLevel.High ? defendIntentHighSprite : defendIntentLowSprite;
             case EnemyIntent.Buff:
                 return info.buffTarget == EnemyActionTarget.Player ? buffPlayerIntentSprite : buffSelfIntentSprite;
+            case EnemyIntent.Summon:
+                // 第 13 步：召唤意图暂时用未知意图的问号图标显示。
+                return unknownIntentSprite;
             default:
                 return unknownIntentSprite;
         }
@@ -2151,6 +2469,9 @@ public class BattleUITest : MonoBehaviour
                 return info.level == EnemyIntentLevel.High ? DefendIconColorHigh : DefendIconColorLow;
             case EnemyIntent.Buff:
                 return info.buffTarget == EnemyActionTarget.Player ? DebuffIconColor : BuffIconColor;
+            case EnemyIntent.Summon:
+                // 第 13 步：召唤意图用问号占位色。
+                return UnknownIconColor;
             default:
                 return UnknownIconColor;
         }
@@ -2175,6 +2496,9 @@ public class BattleUITest : MonoBehaviour
                 return "防";
             case EnemyIntent.Buff:
                 return info.buffTarget == EnemyActionTarget.Player ? "弱" : "强";
+            case EnemyIntent.Summon:
+                // 第 13 步：召唤意图的占位字是问号。
+                return "?";
             default:
                 return "?";
         }
@@ -2232,23 +2556,23 @@ public class BattleUITest : MonoBehaviour
     /// <summary>
     /// 打开一个牌堆的弹窗，列出里面每种卡各有几张。
     /// 调用时机：点了抽牌堆或弃牌堆按钮后调用。
-    /// 参数 title：弹窗标题，例如“抽牌堆”。参数 cards：要显示的牌堆。
+    /// 参数 title：弹窗标题，例如“抽牌堆”。参数 cards：要显示的牌堆（牌实例列表，第 12 步起牌堆改存 CardInstance）。
     /// 副作用：弹窗显示出来。
     /// 为什么只按种类计数、不显示顺序：抽牌堆的顺序等于之后会抽到什么，显示出来会让玩家提前知道，所以只显示数量。
     /// </summary>
-    void ShowPile(string title, List<CardData> cards)
+    void ShowPile(string title, List<CardInstance> cards)
     {
         pilePopupText.text = title + "（共 " + cards.Count + " 张）\n\n" + BuildGroupedNames(cards);
         pilePopupRoot.SetActive(true);
     }
 
     /// <summary>
-    /// 把一组卡按名字归类，每种卡一行，后面跟着张数。
+    /// 把一组牌实例按名字归类，每种卡一行，后面跟着张数。
     /// 调用时机：ShowPile 里调用。
-    /// 参数 cards：要归类的卡。返回值：多行文字。没有卡时返回“（空）”。
+    /// 参数 cards：要归类的牌实例。返回值：多行文字。没有卡时返回“（空）”。
     /// 为什么按名字归类：同名的卡在界面上只需要看到数量，不需要一张张列出来。
     /// </summary>
-    string BuildGroupedNames(List<CardData> cards)
+    string BuildGroupedNames(List<CardInstance> cards)
     {
         if (cards.Count == 0)
         {
@@ -2258,8 +2582,9 @@ public class BattleUITest : MonoBehaviour
         List<string> names = new List<string>();
         Dictionary<string, int> counts = new Dictionary<string, int>();
 
-        foreach (CardData card in cards)
+        foreach (CardInstance instance in cards)
         {
+            CardData card = instance != null ? instance.data : null;
             if (card == null)
             {
                 continue;
@@ -2329,6 +2654,34 @@ public class BattleUITest : MonoBehaviour
 
         labelText = CreateText(buttonObject.transform, label, 22, TextAnchor.MiddleCenter);
         StretchInside(labelText.rectTransform);
+
+        return button;
+    }
+
+    /// <summary>
+    /// 用 CardFaceBuilder 拼出一张带卡面的按钮（方案 B：卡图 + 品质基底 + 名字 + 两颗菱形费用）。
+    /// 调用时机：RebuildHandIfChanged 生成手牌按钮时调用。
+    /// 参数 parent：按钮放在哪个父物体下；card：要显示的卡牌；width/height：按钮尺寸；onClick：点击后的回调。
+    /// 返回值：生成好的按钮（按钮自己的 Image 透明，只负责接收点击；卡面绘制在子物体 CardFace 里）。
+    /// 为什么按钮本身要透明 Image：卡面有透明窗口，按钮底色如果还在会把窗口挡住。
+    /// </summary>
+    Button CreateCardFaceButton(Transform parent, CardData card, float width, float height, UnityAction onClick)
+    {
+        GameObject buttonObject = new GameObject("CardButton", typeof(RectTransform), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(parent, false);
+
+        RectTransform rect = buttonObject.GetComponent<RectTransform>();
+        rect.sizeDelta = new Vector2(width, height);
+
+        Image image = buttonObject.GetComponent<Image>();
+        // 按钮底板完全透明（alpha=0 但仍接收射线），卡面由 CardFace 叠在上面绘制。
+        image.color = new Color(1f, 1f, 1f, 0f);
+
+        Button button = buttonObject.GetComponent<Button>();
+        button.targetGraphic = image;
+        button.onClick.AddListener(onClick);
+
+        CardFaceBuilder.BuildCardFace(buttonObject.transform, card, width, height, GetFontForText(), false);
 
         return button;
     }

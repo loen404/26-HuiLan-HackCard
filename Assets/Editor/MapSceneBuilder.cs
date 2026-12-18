@@ -27,8 +27,8 @@ public static class MapSceneBuilder
     // 滚动区域的尺寸，宽 600、高 900，放在画面正中间。高度比 1080 小，上下留出空隙。
     private static readonly Vector2 ScrollViewSize = new Vector2(600f, 900f);
 
-    // 节点按钮的尺寸。宽度会被 Vertical Layout Group 改成和 Content 一样宽，高度保持 70。
-    private static readonly Vector2 ButtonSize = new Vector2(500f, 70f);
+    // 节点按钮的尺寸。现在按钮不再显示文字，直接用图标当按钮，所以做成 160x160 的正方形。
+    private static readonly Vector2 ButtonSize = new Vector2(160f, 160f);
 
     // 按钮之间的垂直间距，单位是像素。
     private const float ContentSpacing = 16f;
@@ -336,6 +336,16 @@ public static class MapSceneBuilder
         uiController.nodeButtonPrefab = buttonPrefab;
         uiController.contentParent = contentRect;
         uiController.mapScrollRect = scrollRect;
+
+        // 自动接上 7 张节点图标（Assets/Art/Icons/Node 下已抠好的透明 PNG）。
+        // 如果图标还没放进项目，这里会是 null，界面只显示文字，不会报错。
+        uiController.battleNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_normal.png");
+        uiController.eliteNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_elite.png");
+        uiController.eventNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_event.png");
+        uiController.restNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_rest.png");
+        uiController.rewardNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_reward.png");
+        uiController.bossNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_boss.png");
+        uiController.bossFinalNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_boss_final.png");
 
         // 告诉 Unity 这个组件的字段被改过，保存场景时这些引用才会写进去。
         EditorUtility.SetDirty(uiController);

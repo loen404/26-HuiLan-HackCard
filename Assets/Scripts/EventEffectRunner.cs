@@ -1,13 +1,14 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 /// <summary>
 /// 事件选项效果结算器。负责按顺序执行一个事件选项里的全部 EventEffect，并在全部执行完后回调结果文本。
 /// 它不挂在场景物体上，由 MapUIController 在玩家选了某个选项时通过静态方法 Begin 启动一次。
 ///
 /// 处理的效果：
-///   扣血（最低留 1 点）、回血（不超上限）、信用点增减（不低于 0）、警戒增减/清零、
+///   扣血（最低留 1 点）、回血（不超上限）、提高生命上限（上限 +X 且当前生命同步 +X）、信用点增减（不低于 0）、警戒增减/清零、
 ///   随机获得程序（未知品质 / 指定品质）、获得进入事件时抽定牌名的具体程序、
 ///   随机移除 / 随机失去 / 随机复制 / 随机变化同品质程序、
 ///   指定移除 / 指定复制（弹出选牌弹窗，不允许取消，必须选一张才能继续）、
@@ -107,6 +108,13 @@ public class EventEffectRunner
                 }
                 return false;
 
+            case EventEffectType.IncreaseMaxHealth:
+                if (GameManager.Instance != null)
+                {
+                    GameManager.Instance.IncreaseMaxHealth(effect.amount);
+                }
+                return false;
+
             case EventEffectType.Credits:
                 if (GameManager.Instance != null)
                 {
@@ -129,14 +137,15 @@ public class EventEffectRunner
                 return false;
 
             case EventEffectType.OpenShop:
-                // 商店弹窗第 10 步才做，先占位提示，不进入商店。
-                notes.Add("（线上黑市尚未开放，本次先略过。）");
+                // 第 10-5/10-6 小步：打开线上黑市商店弹窗（半透明面板，露出背景和顶栏）。
+                OpenEventShop();
                 return false;
 
             case EventEffectType.EnterBattle:
-                // 事件战斗先占位，后续再接战斗流程。
-                notes.Add("（战斗玩法尚未开放，本次先略过。）");
-                return false;
+                // 第 13-6 步：接入真实战斗流程（按事件所在区域随机取普通/精英战斗阵容），直接切到战斗场景。
+                // 返回 true 表示这条效果已经接管了流程（切场景），后面的效果和结果回调都不再执行。
+                StartEventBattle(effect.battleVariant);
+                return true;
 
             case EventEffectType.AddRandomProgram:
                 AddRandomProgram(CardRarity.Common, false, "获得程序");
@@ -214,7 +223,19 @@ public class EventEffectRunner
         CardData picked = null;
         if (respectRarity)
         {
-            picked = EventCatalog.PickRandomCardOfRarity(GameManager.Instance.programPool, rarity);
+            // 第 12-10 小步：按 Ban 词条过滤掉被禁用的程序后再按品质抽。
+            List<CardData> allowedPool = new List<CardData>();
+            if (GameManager.Instance.programPool != null)
+            {
+                foreach (CardData card in GameManager.Instance.programPool)
+                {
+                    if (card != null && GameManager.Instance.IsCardAllowedByBan(card))
+                    {
+                        allowedPool.Add(card);
+                    }
+                }
+            }
+            picked = EventCatalog.PickRandomCardOfRarity(allowedPool, rarity);
         }
         else
         {
@@ -223,7 +244,7 @@ public class EventEffectRunner
             {
                 foreach (CardData card in GameManager.Instance.programPool)
                 {
-                    if (card != null)
+                    if (card != null && GameManager.Instance.IsCardAllowedByBan(card))
                     {
                         pool.Add(card);
                     }
@@ -317,7 +338,8 @@ public class EventEffectRunner
         {
             foreach (CardData card in GameManager.Instance.programPool)
             {
-                if (card != null && card.rarity == originalCard.rarity && card != originalCard)
+                if (card != null && card.rarity == originalCard.rarity && card != originalCard
+                    && GameManager.Instance.IsCardAllowedByBan(card))
                 {
                     candidates.Add(card);
                 }
@@ -381,9 +403,9 @@ public class EventEffectRunner
     }
 
     /// <summary>
-    /// 从硬件池里随机获得 1 件硬件加入已获得列表。
-    /// 参数 tier：硬件档位（普通/强力）。目前 EquipmentData 还没有档位字段（第 10 步加），所以先从整个硬件池里随机。
-    /// 没有返回值。硬件池为空时在补充说明里提示。
+    /// <summary>
+    /// 从硬件池里随机获得 1 件硬件加入已获得列表（第 10 步硬件唯一规则：只会抽玩家尚未拥有的；该档位抽光就往低档补，低档没有就空着）。
+    /// 参数 tier：硬件档位（普通/强力/顶级）。没有返回值。候选为空时在补充说明里提示。
     /// </summary>
     void GainRandomEquipment(EquipmentTier tier)
     {
@@ -392,27 +414,97 @@ public class EventEffectRunner
             return;
         }
 
-        List<EquipmentData> candidates = new List<EquipmentData>();
-        if (GameManager.Instance.equipmentPool != null)
-        {
-            foreach (EquipmentData equipment in GameManager.Instance.equipmentPool)
-            {
-                if (equipment != null)
-                {
-                    candidates.Add(equipment);
-                }
-            }
-        }
+        // 第 10 步硬件唯一规则：只在玩家本局尚未拥有的硬件里按档位抽；
+        // 规则确认“抽光后依次往低档补，低档没有就空着”，所以只把 tier 以及比它低的档位放进候选优先级里。
+        List<EquipmentTier> priorityList = BuildLowerTierPriority(tier);
+        List<EquipmentData> candidates = GameManager.Instance.PickUniqueUnownedEquipments(
+            GameManager.Instance.equipmentPool, priorityList.ToArray(), 1);
 
         if (candidates.Count == 0)
         {
-            notes.Add("（当前没有可获得的硬件。）");
+            notes.Add("（可获得的硬件已经拿光了。）");
             return;
         }
 
-        EquipmentData picked = candidates[UnityEngine.Random.Range(0, candidates.Count)];
+        EquipmentData picked = candidates[0];
         GameManager.Instance.Hardwares.Add(picked);
         notes.Add("获得的硬件：" + picked.equipmentName);
+    }
+
+    /// <summary>
+    /// 第 10 步硬件唯一规则：根据请求的档位，构造“从该档位开始依次往低档补”的优先级列表。
+    /// Top → [Top, Strong, Normal]；Strong → [Strong, Normal]；Normal → [Normal]。
+    /// 调用时机：GainRandomEquipment 里按事件要求的档位抽硬件时调用。
+    /// </summary>
+    static List<EquipmentTier> BuildLowerTierPriority(EquipmentTier tier)
+    {
+        List<EquipmentTier> list = new List<EquipmentTier>();
+        list.Add(tier);
+        if (tier == EquipmentTier.Top)
+        {
+            list.Add(EquipmentTier.Strong);
+            list.Add(EquipmentTier.Normal);
+        }
+        else if (tier == EquipmentTier.Strong)
+        {
+            list.Add(EquipmentTier.Normal);
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// 第 10-6 小步：事件里“打开一次商店”选项的实际效果——打开线上黑市商店弹窗。
+    /// 调用时机：ApplyEffect 处理 EventEffectType.OpenShop 时调用。
+    /// 没有参数，也没有返回值。副作用：在事件所在 Canvas 上打开 ShopPopupController；
+    /// 商店快照 key 按事件节点身份生成，同一事件节点重新打开内容不变。
+    /// 如果拿不到 Canvas（例如纯逻辑测试里没传），就只在 notes 里留一句提示，不崩溃。
+    /// </summary>
+    void OpenEventShop()
+    {
+        if (GameManager.Instance == null)
+        {
+            return;
+        }
+        if (canvas == null)
+        {
+            notes.Add("（附近没有可以接入的黑市终端。）");
+            return;
+        }
+        string shopKey = "event-" + (node != null ? node.sector + "-" + node.floorInSector + "-" + node.lane + "-" + node.eventId : "unknown");
+        ShopPopupController.Open(canvas, font, shopKey, GameManager.Instance.currentSector);
+    }
+
+    /// <summary>
+    /// 第 13-6 步：事件里“进入一场战斗”选项的实际效果——记好事件战斗上下文并切到 BattleScene。
+    /// 调用时机：ApplyEffect 处理 EventEffectType.EnterBattle 时调用。
+    /// 参数 variant：战斗变体（Normal 普通 / Enhanced 增强攻击+2并额外程序奖励 / EliteFirst 精英先行动并额外 120 信用点）。
+    /// 没有返回值。副作用：写入 GameManager 的 inEventBattle / eventBattleVariant / pendingMapNode / resumePoint，
+    /// 清空旧阵容（让 BattleManager.Start 按事件所在区域重新随机），然后加载 BattleScene。
+    /// 为什么这里不调用战斗胜利推进节点：战斗胜利时 EnterBattleWin 会调用 CompletePendingNode 完成这个事件节点，
+    /// 失败时走正常的失败流程清空本局，和普通战斗节点一致。
+    /// </summary>
+    void StartEventBattle(EventBattleVariant variant)
+    {
+        if (GameManager.Instance == null)
+        {
+            return;
+        }
+
+        GameManager.Instance.inEventBattle = true;
+        GameManager.Instance.eventBattleVariant = variant;
+        // 清掉上一场的阵容和最终 Boss 标记，让战斗场景按事件节点所在区域重新生成阵容。
+        GameManager.Instance.savedBattleEnemyIds.Clear();
+        GameManager.Instance.currentBattleIsFinalBoss = false;
+        if (node != null)
+        {
+            GameManager.Instance.currentNode = node;
+            GameManager.Instance.pendingMapNode = node;
+        }
+        // 战斗中暂时退出再继续游戏时，重新进入这场事件战斗。
+        GameManager.Instance.resumePoint = ResumePoint.Battle;
+
+        Debug.Log("事件选项进入战斗：" + variant + "（区域 " + GameManager.Instance.currentSector + "）。");
+        SceneManager.LoadScene("BattleScene");
     }
 
     /// <summary>
