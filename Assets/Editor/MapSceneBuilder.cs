@@ -27,8 +27,8 @@ public static class MapSceneBuilder
     // 滚动区域的尺寸，宽 600、高 900，放在画面正中间。高度比 1080 小，上下留出空隙。
     private static readonly Vector2 ScrollViewSize = new Vector2(600f, 900f);
 
-    // 节点按钮的尺寸。宽度会被 Vertical Layout Group 改成和 Content 一样宽，高度保持 70。
-    private static readonly Vector2 ButtonSize = new Vector2(500f, 70f);
+    // 节点按钮的尺寸。现在按钮不再显示文字，直接用图标当按钮，所以做成 160x160 的正方形。
+    private static readonly Vector2 ButtonSize = new Vector2(160f, 160f);
 
     // 按钮之间的垂直间距，单位是像素。
     private const float ContentSpacing = 16f;
@@ -42,13 +42,6 @@ public static class MapSceneBuilder
 
     // 按钮文字的字号。
     private const int ButtonFontSize = 24;
-
-#if UNITY_2022_2_OR_NEWER
-    // Unity 2022.2 起内置字体改名为 LegacyRuntime.ttf，继续请求 Arial.ttf 会直接抛出异常。
-    private const string BuiltinFontName = "LegacyRuntime.ttf";
-#else
-    private const string BuiltinFontName = "Arial.ttf";
-#endif
 
     /// <summary>
     /// 菜单入口。按顺序搭建：检查旧物体、删除旧物体、画布、滚动区域、按钮模板、保存 Prefab、挂脚本并连线。
@@ -197,11 +190,10 @@ public static class MapSceneBuilder
         backgroundImage.color = new Color(0.1f, 0.1f, 0.12f, 0.85f);
 
         // Viewport：只显示自己范围内的内容，超出部分由 RectMask2D 裁掉。
-        // 右边留出滚动条的宽度，所以 offsetMax 的 x 是负数。
+        // 现在滚动条已经隐藏，不再给右侧留滚动条的位置，所以 Viewport 直接铺满 Scroll View。
         GameObject viewportObject = CreateUiObject("Viewport", scrollViewObject.transform);
         RectTransform viewportRect = viewportObject.GetComponent<RectTransform>();
         StretchToParent(viewportRect);
-        viewportRect.offsetMax = new Vector2(-ScrollBarWidth, 0f);
         viewportObject.AddComponent<RectMask2D>();
 
         // Content：所有节点按钮的父物体。宽度和 Viewport 相同，高度由 ContentSizeFitter 自动撑开。
@@ -231,7 +223,8 @@ public static class MapSceneBuilder
         ContentSizeFitter sizeFitter = contentObject.AddComponent<ContentSizeFitter>();
         sizeFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
-        // 右侧竖向滚动条的外框，贴在 Scroll View 的右边缘。
+        // 滚动条已经关闭：这个物体仍然创建，但默认隐藏，也不绑定给 ScrollRect。
+        // 保留物体是为了以后如果想恢复滚动条，只需要把 ScrollRect.verticalScrollbar 重新指过来即可。
         GameObject scrollBarObject = CreateUiObject("Scrollbar Vertical", scrollViewObject.transform);
         RectTransform scrollBarRect = scrollBarObject.GetComponent<RectTransform>();
         scrollBarRect.anchorMin = new Vector2(1f, 0f);
@@ -258,14 +251,20 @@ public static class MapSceneBuilder
         scrollBar.targetGraphic = handleImage;
         scrollBar.handleRect = handleRect;
 
+        // 隐藏滚动条物体，界面里只看得到地图按钮，观感更干净。
+        scrollBarObject.SetActive(false);
+
         // ScrollRect 把上面的各部分连在一起。水平滚动关掉，只允许上下滚动。
+        // 滚轮灵敏度默认 1 太小，调到 35 后鼠标滚一格能移动约 35 像素，滚动才明显。
         ScrollRect scrollRect = scrollViewObject.AddComponent<ScrollRect>();
         scrollRect.horizontal = false;
         scrollRect.vertical = true;
         scrollRect.viewport = viewportRect;
         scrollRect.content = contentRect;
         scrollRect.movementType = ScrollRect.MovementType.Clamped; // 滚到头就停，不回弹
-        scrollRect.verticalScrollbar = scrollBar;
+        scrollRect.scrollSensitivity = 35f;
+        // 不绑定 verticalScrollbar，滑块已经关闭，滚动交给鼠标滚轮和拖动内容。
+        scrollRect.verticalScrollbar = null;
         scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.Permanent;
 
         return scrollRect;
@@ -291,15 +290,16 @@ public static class MapSceneBuilder
         GameObject textObject = CreateUiObject("Text (Legacy)", buttonObject.transform);
         StretchToParent(textObject.GetComponent<RectTransform>());
 
-        // 使用 Unity 内置字体。这个字体不含中文字形，之后请在 Prefab 里换成中文字体。
-        Font builtinFont = Resources.GetBuiltinResource<Font>(BuiltinFontName);
-        if (builtinFont == null)
+        // 编辑器搭建脚本统一字体：这里使用 GameFontEditor.LoadSimHei() 加载 SIMHEI，不再直接读路径常量。
+        // （保留 FontPath 常量只是为了不改动历史代码；新代码请直接用 GameFontEditor.SimHeiAssetPath。）
+        Font chineseFont = GameFontEditor.LoadSimHei();
+        if (chineseFont == null)
         {
-            Debug.LogError("找不到内置字体 " + BuiltinFontName + "，按钮文字可能不会显示。");
+            Debug.LogError("找不到统一字体 " + GameFontEditor.SimHeiAssetPath + "，按钮文字可能不会显示中文。");
         }
 
         Text label = textObject.AddComponent<Text>();
-        label.font = builtinFont;
+        label.font = chineseFont;
         label.text = "节点";
         label.fontSize = ButtonFontSize;
         label.alignment = TextAnchor.MiddleCenter;
@@ -336,6 +336,16 @@ public static class MapSceneBuilder
         uiController.nodeButtonPrefab = buttonPrefab;
         uiController.contentParent = contentRect;
         uiController.mapScrollRect = scrollRect;
+
+        // 自动接上 7 张节点图标（Assets/Art/Icons/Node 下已抠好的透明 PNG）。
+        // 如果图标还没放进项目，这里会是 null，界面只显示文字，不会报错。
+        uiController.battleNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_normal.png");
+        uiController.eliteNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_elite.png");
+        uiController.eventNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_event.png");
+        uiController.restNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_rest.png");
+        uiController.rewardNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_reward.png");
+        uiController.bossNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_boss.png");
+        uiController.bossFinalNodeIcon = AssetDatabase.LoadAssetAtPath<Sprite>("Assets/Art/Icons/Node/node_boss_final.png");
 
         // 告诉 Unity 这个组件的字段被改过，保存场景时这些引用才会写进去。
         EditorUtility.SetDirty(uiController);

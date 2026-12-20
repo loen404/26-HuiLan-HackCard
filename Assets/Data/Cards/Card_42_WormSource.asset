@@ -1,0 +1,64 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_42_WormSource
+  m_EditorClassIdentifier: 
+  cardName: "\u8815\u866B\u6E90\u5934"
+  description: "\u672C\u573A\u6218\u6597\u654C\u65B9\u5355\u4F4D\u6BCF\u6B21\u89E6\u53D1\u8815\u866B\u65F6\uFF0C\u4F60\u56DE\u590D\u7B49\u540C\u4E8E\u8BE5\u6B21\u8815\u866B\u5C42\u6570
+    20% \u7684\u8840\u91CF\uFF1B\u5E76\u4E14\u672C\u573A\u6218\u6597\u6BCF\u4E2A\u654C\u4EBA\u5728\u4F60\u7684\u56DE\u5408\u5F00\u59CB\u65F6\u83B7\u5F97
+    1 \u5C42\u8815\u866B\u3002\u3010\u4E00\u6B21\u6027\u3011"
+  rarity: 2
+  computeCost: 0
+  bandwidthCost: 2
+  damage: 0
+  defense: 0
+  targetType: 0
+  effects:
+  - effectType: 31
+    amount: 20
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  - effectType: 32
+    amount: 1
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 03000000
+  selfRetain: 0
+  oneTime: 1
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: 93679eeb7d3bd3b46bbe0a541d7f76b9, type: 3}

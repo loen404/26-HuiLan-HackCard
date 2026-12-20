@@ -1,0 +1,23 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1f3e65191f357564ba3af115f36de616, type: 3}
+  m_Name: equip_18_summon_accelerator
+  m_EditorClassIdentifier: 
+  number: 18
+  equipmentName: "\u53EC\u5524\u52A0\u901F\u5668"
+  tier: 2
+  price: 155
+  iconSprite: {fileID: 21300000, guid: db56ccf1b62a4ad1882b0dd6aef1cd02, type: 3}
+  effectType: 18
+  effectText: "\u5B50\u7EBF\u7A0B\u88AB\u53EC\u5524\u65F6\u7ACB\u523B\u884C\u52A8
+    1 \u6B21\uFF08\u6BCF\u6B21\u53EC\u5524\u90FD\u89E6\u53D1\uFF09\u3002"
+  description: "\u65B0\u7EBF\u7A0B\u521A\u4E0A\u7EBF\u5C31\u4F1A\u88AB\u5B83\u63A8\u7740\u5148\u6253\u4E00\u8F6E\uFF0C\u90E8\u7F72\u5373\u8F93\u51FA\u3002"

@@ -89,10 +89,96 @@ public class RewardSelectionController : MonoBehaviour
             optionButton.gameObject.SetActive(true);
 
             Text label = optionButton.GetComponentInChildren<Text>();
-            if (label != null)
+            if (pool.poolType == RewardPoolType.Hardware)
             {
-                label.text = pool.GetOptionName(optionIndex);
+                // 第 10-4 小步：硬件选项只显示图标 + 悬停说明（不显示名字）。
+                // 按钮背景保留；底部/背景显示图标，名字等通过 EquipmentTooltipTrigger 悬停弹出。
+                EquipmentData equipment = pool.equipmentOptions[optionIndex];
+                SetupHardwareOptionButton(optionButton, label, equipment);
             }
+            else
+            {
+                // 卡片接入方案 B：程序选项用 CardFaceBuilder 画完整卡面（卡图 + 品质基底 + 名字 + 两颗菱形费用 + 描述）。
+                // 先把旧的纯文字 label 和硬件悬停触发器清掉，按钮底板设为透明（只接收点击）。
+                if (label != null)
+                {
+                    label.text = "";
+                    label.gameObject.SetActive(false);
+                }
+                ResetOptionButtonToText(optionButton);
+                Image optionImage = optionButton.GetComponent<Image>();
+                if (optionImage != null)
+                {
+                    optionImage.color = new Color(1f, 1f, 1f, 0f);
+                }
+                // 用 CardFaceBuilder 拼卡面；按钮尺寸按它自己的 RectTransform 取（场景里是 250x375）。
+                RectTransform optionRect = optionButton.GetComponent<RectTransform>();
+                float w = optionRect != null && optionRect.sizeDelta.x > 1f ? optionRect.sizeDelta.x : 250f;
+                float h = optionRect != null && optionRect.sizeDelta.y > 1f ? optionRect.sizeDelta.y : 375f;
+                CardFaceBuilder.BuildCardFace(optionButton.transform, pool.cardOptions[optionIndex], w, h, null, true, null, null, null);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 第 10-4 小步：把奖励三选一的某个选项按钮设置成“硬件图标选项”——按钮文字清空，只显示图标（没有图标时用占位符），
+    /// 并挂上/更新 EquipmentTooltipTrigger，鼠标悬停时显示硬件说明小窗（不显示价格，奖励里没有价格）。
+    /// 调用时机：OpenPool 里遇到硬件奖池的选项时调用。
+    /// 参数 optionButton：选项按钮；参数 label：按钮内的文字组件；参数 equipment：该选项对应的硬件。
+    /// </summary>
+    void SetupHardwareOptionButton(Button optionButton, Text label, EquipmentData equipment)
+    {
+        // 按钮文字清空，只保留一个占位标记（没有图标时显示“硬”字，有图标时把文字隐藏）。
+        if (label != null)
+        {
+            if (equipment != null && equipment.iconSprite != null)
+            {
+                label.text = "";
+            }
+            else
+            {
+                label.text = "硬";
+            }
+        }
+
+        // 如果按钮上有 Image，接入图标 Sprite（有图就铺图，没有就保留原色当占位方块）。
+        Image buttonImage = optionButton.GetComponent<Image>();
+        if (buttonImage != null && equipment != null && equipment.iconSprite != null)
+        {
+            buttonImage.sprite = equipment.iconSprite;
+            buttonImage.preserveAspect = true;
+            buttonImage.color = Color.white;
+        }
+        else if (buttonImage != null)
+        {
+            buttonImage.color = new Color(0.16f, 0.3f, 0.4f, 1f);
+        }
+
+        // 挂悬停触发器并绑定当前硬件（已存在就复用）。
+        EquipmentTooltipTrigger trigger = optionButton.GetComponent<EquipmentTooltipTrigger>();
+        if (trigger == null)
+        {
+            trigger = optionButton.gameObject.AddComponent<EquipmentTooltipTrigger>();
+        }
+        trigger.Bind(equipment, GetComponentInParent<Canvas>(), false);
+    }
+
+    /// <summary>
+    /// 第 10-4 小步：把选项按钮恢复成纯文字外观（程序奖池使用），移除硬件悬停触发器并还原按钮背景色。
+    /// 调用时机：OpenPool 里遇到非硬件奖池的选项时调用。
+    /// </summary>
+    void ResetOptionButtonToText(Button optionButton)
+    {
+        EquipmentTooltipTrigger trigger = optionButton.GetComponent<EquipmentTooltipTrigger>();
+        if (trigger != null)
+        {
+            Destroy(trigger);
+        }
+        Image buttonImage = optionButton.GetComponent<Image>();
+        if (buttonImage != null)
+        {
+            buttonImage.sprite = null;
+            buttonImage.color = Color.white;
         }
     }
 
@@ -121,13 +207,22 @@ public class RewardSelectionController : MonoBehaviour
         {
             CardData card = currentPool.cardOptions[optionIndex];
             GameManager.Instance.Deck.Add(card);
-            Debug.Log("获得卡牌：" + card.cardName);
+            // 玩家可见文案按命名规则把“卡牌”叫“程序”，日志也跟着叫程序。
+            Debug.Log("获得程序：" + card.cardName);
         }
         else
         {
             EquipmentData equipment = currentPool.equipmentOptions[optionIndex];
-            GameManager.Instance.Hardwares.Add(equipment);
-            Debug.Log("获得硬件：" + equipment.equipmentName);
+            // 第 10 步硬件唯一规则：防御性兜底，已拥有的不再重复加入（正常情况下抽取时已排除）。
+            if (!GameManager.Instance.HasHardware(equipment))
+            {
+                GameManager.Instance.Hardwares.Add(equipment);
+                Debug.Log("获得硬件：" + equipment.equipmentName);
+            }
+            else
+            {
+                Debug.Log("已经拥有该硬件，不再重复加入：" + (equipment != null ? equipment.equipmentName : "null"));
+            }
         }
 
         FinishPoolAndReturn();

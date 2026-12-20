@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_15_ForcedOverclock
+  m_EditorClassIdentifier: 
+  cardName: "\u5F3A\u5236\u8D85\u9891"
+  description: "\u83B7\u5F97 1 \u5C42\u5F3A\u5316\uFF0C\u6301\u7EED 3 \u56DE\u5408\u3002"
+  rarity: 0
+  computeCost: 1
+  bandwidthCost: 0
+  targetType: 3
+  effects:
+  - effectType: 14
+    amount: 1
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 3
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 
+  selfRetain: 0
+  oneTime: 0
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: f1d90e3e72348714b85fc86a91016ee2, type: 3}

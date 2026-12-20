@@ -1,0 +1,28 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_Noise
+  m_EditorClassIdentifier: 
+  cardName: "\u566A\u58F0\u6570\u636E"
+  description: "\u4E00\u6BB5\u65E0\u7528\u7684\u566A\u58F0\u6570\u636E\u3002\u6253\u51FA\u540E\u4E0D\u4EA7\u751F\u4EFB\u4F55\u6548\u679C\u3002\u3010\u4E00\u6B21\u6027\u3011"
+  rarity: 0
+  computeCost: 0
+  bandwidthCost: 0
+  damage: 0
+  defense: 0
+  targetType: 0
+  effects: []
+  tags: 
+  selfRetain: 0
+  oneTime: 1
+  notObtainable: 1
+  cardArt: {fileID: 21300000, guid: 695b886b59373134794d2bcf1f1d7f99, type: 3}

@@ -282,17 +282,12 @@ public static class MainMenuSceneBuilder
     }
 
     /// <summary>
-    /// 读取中文字体。找不到时给出警告，界面仍会生成，只是中文可能显示成方块。
+    /// 读取统一中文字体 SIMHEI。项目永久规则要求所有文字都用它，这里统一转交给 GameFontEditor，
+    /// 找不到时由 GameFontEditor 打警告。
     /// </summary>
     private static Font LoadChineseFont()
     {
-        Font font = AssetDatabase.LoadAssetAtPath<Font>(FontPath);
-        if (font == null)
-        {
-            Debug.LogWarning("没有找到中文字体 " + FontPath + "，界面文字会用默认字体，中文可能显示成方块。");
-        }
-
-        return font;
+        return GameFontEditor.LoadSimHei();
     }
 
     /// <summary>

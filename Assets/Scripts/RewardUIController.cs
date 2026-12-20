@@ -50,6 +50,24 @@ public class RewardUIController : MonoBehaviour
     }
 
     /// <summary>
+    /// 把一组奖池里每个奖池的“已处理”状态重置为未处理，并刷新按钮。
+    /// 调用时机：从奖励界面暂时退出后点继续游戏回来时，由 BattleManager.Start 间接触发重新 Show 之前，
+    /// 在 RewardUIController.Show 里统一调用。
+    /// 为什么要重置：规则要求奖励内容不变，但领取状态回到“都没领取”，让玩家可以重新选择。
+    /// 注意：这里只重置 isFinished，不改奖池里的选项列表，所以选项内容保持和退出前完全一致。
+    /// </summary>
+    void ResetPoolFinishedFlags()
+    {
+        for (int i = 0; i < rewardPools.Count; i++)
+        {
+            if (rewardPools[i] != null)
+            {
+                rewardPools[i].isFinished = false;
+            }
+        }
+    }
+
+    /// <summary>
     /// 打开主面板，并用传入的奖池生成按钮。
     /// 每次调用都会先清掉上一场战斗留下的按钮，再重新生成。
     /// </summary>
@@ -72,6 +90,10 @@ public class RewardUIController : MonoBehaviour
         ClearOldButtons();
         rewardPools.Clear();
         rewardPools.AddRange(pools);
+
+        // 每次打开奖励主面板都把奖池的领取状态重置为未领取，
+        // 这样从奖励界面暂时退出再继续游戏时，选项不变但可以重新领取。
+        ResetPoolFinishedFlags();
 
         CreatePoolButtons();
         RefreshPoolButtons();
@@ -105,7 +127,8 @@ public class RewardUIController : MonoBehaviour
     }
 
     /// <summary>
-    /// 为每个奖池生成一个按钮。程序奖池和硬件奖池分别从 1 开始编号，例如“程序奖励 1”“硬件奖励 1”。
+    /// 为每个奖池生成一个按钮。程序奖池和硬件奖池分别从 1 开始编号，例如“程序奖励 1”“硬件奖励 1”；
+    /// 信用点奖池直接显示“领取 X 信用点”。按钮数量随本场奖励项动态变化，不是固定写死的。
     /// </summary>
     void CreatePoolButtons()
     {
@@ -121,12 +144,17 @@ public class RewardUIController : MonoBehaviour
             if (pool.poolType == RewardPoolType.Program)
             {
                 programNumber++;
-                title = "程序奖励 " + programNumber;
+                title = pool.GetMainButtonTitle("程序奖励 " + programNumber);
+            }
+            else if (pool.poolType == RewardPoolType.Hardware)
+            {
+                hardwareNumber++;
+                title = pool.GetMainButtonTitle("硬件奖励 " + hardwareNumber);
             }
             else
             {
-                hardwareNumber++;
-                title = "硬件奖励 " + hardwareNumber;
+                // 信用点奖池：按钮文字直接写成“领取 X 信用点”，点一下就直接领取，不进入三选一子面板。
+                title = pool.GetMainButtonTitle("");
             }
 
             Button poolButton = Instantiate(rewardButtonPrefab, buttonContainer);
@@ -165,16 +193,34 @@ public class RewardUIController : MonoBehaviour
     }
 
     /// <summary>
-    /// 玩家点了某个奖池的按钮。隐藏主面板，打开子面板显示这个奖池的选项。
+    /// 玩家点了某个奖池的按钮。
+    /// 信用点奖池：直接把信用点加到 GameManager.Credits，并把奖池标记为已处理，不打开子面板（设计者确认直接领不用子面板）。
+    /// 程序/硬件奖池：隐藏主面板，打开子面板显示这个奖池的三选一选项。
     /// 调用时机：玩家点主面板上某个奖池按钮时，由 CreatePoolButtons 里绑定的事件调用。
     /// 参数 pool：被点击的那个奖池，由事件绑定时记住，不会和别的奖池串。
-    /// 没有返回值。副作用：主面板隐藏，子面板打开并显示这个奖池的选项。
+    /// 没有返回值。副作用：信用点奖池会改 GameManager.Credits 并刷新按钮；其他奖池隐藏主面板、打开子面板。
     /// 为什么已处理的奖池直接返回：按钮虽然会变灰，但这里再判断一次，防止别的途径误调用。
     /// </summary>
     void OnPoolButtonClicked(RewardPool pool)
     {
-        if (pool.isFinished)
+        if (pool == null || pool.isFinished)
         {
+            return;
+        }
+
+        // 信用点奖池：点一下直接领取，不走三选一子面板。
+        if (pool.poolType == RewardPoolType.Credit)
+        {
+            if (GameManager.Instance == null)
+            {
+                Debug.LogError("场景里没有 GameManager，信用点奖励没有保存。");
+                return;
+            }
+
+            GameManager.Instance.Credits += pool.creditAmount;
+            pool.Finish();
+            Debug.Log("领取信用点：" + pool.creditAmount + "，当前信用点：" + GameManager.Instance.Credits);
+            RefreshPoolButtons();
             return;
         }
 
@@ -197,6 +243,17 @@ public class RewardUIController : MonoBehaviour
     void OnSkipClicked()
     {
         Debug.Log("跳过本次战斗奖励，返回地图。");
+
+        if (GameManager.Instance != null)
+        {
+            // 奖励界面已经离开，回到地图界面；清空奖励快照和当前节点记录。
+            GameManager.Instance.resumePoint = ResumePoint.Map;
+            GameManager.Instance.savedRewardPools.Clear();
+            GameManager.Instance.currentNode = null;
+            // 第 13-6 步：离开奖励界面回到地图，事件战斗的上下文一起清掉。
+            GameManager.Instance.ClearEventBattleContext();
+        }
+
         SceneManager.LoadScene(MapSceneName);
     }
 }

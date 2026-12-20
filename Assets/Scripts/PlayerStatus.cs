@@ -6,7 +6,7 @@ using UnityEngine;
 ///
 /// 生命、算力、带宽都分成“上限”和“当前值”：
 /// 上限是这一局的最大值，当前值是现在还剩多少。
-/// 默认上限：生命 75，算力 3，带宽 5。游戏开始时当前值等于上限。
+/// 默认上限：生命 90，算力 3，带宽 5。游戏开始时当前值等于上限。
 /// 算力每回合回满；带宽上限更高，但每回合只恢复 1 点。
 ///
 /// 护盾 CurrentShield 记录玩家现在有多少护盾。获得护盾时数值加上去，受到伤害时先扣护盾，护盾扣完再扣生命。
@@ -19,10 +19,10 @@ public class PlayerStatus : MonoBehaviour
     [Header("生命")]
 
     [Tooltip("生命上限。")]
-    public int MaxHealth = 75;
+    public int MaxHealth = 90;
 
     [Tooltip("当前生命。降到 0 时玩家死亡。")]
-    public int CurrentHealth = 75;
+    public int CurrentHealth = 90;
 
     [Header("护盾")]
 
@@ -117,6 +117,27 @@ public class PlayerStatus : MonoBehaviour
         }
 
         CurrentHealth = Mathf.Max(0, CurrentHealth - amount);
+    }
+
+    /// <summary>
+    /// 回复生命，最多回到生命上限，不会超过上限，也不会变成负数。
+    /// 调用时机：第 12-7-2 小步【蠕虫源头】的“敌人触发蠕虫时回复血量”效果、以后卡牌/事件里的回血效果调用。
+    /// 参数 amount：要回复多少点生命，小于等于 0 时什么都不做。
+    /// 返回值：实际回复了多少点生命（快满血时可能少于 amount）。
+    /// 为什么和 GameManager.HealPlayer 分开：战斗中改的是 PlayerStatus.CurrentHealth，
+    /// 战斗结束后由 BattleManager 写回 GameManager；非战斗场景走 GameManager.HealPlayer。
+    /// </summary>
+    public int Heal(int amount)
+    {
+        if (amount <= 0)
+        {
+            return 0;
+        }
+
+        int before = Mathf.Clamp(CurrentHealth, 0, MaxHealth);
+        int after = Mathf.Clamp(before + amount, 0, MaxHealth);
+        CurrentHealth = after;
+        return after - before;
     }
 
     /// <summary>
@@ -235,29 +256,47 @@ public class PlayerStatus : MonoBehaviour
     }
 
     /// <summary>
-    /// 给玩家施加一个 buff。如果已经有同种 buff，就把层数累加到原来的那个上，不再新建一条。
-    /// 调用时机：卡牌效果施加毒、或其他 buff 效果触发时，由 BattleManager 调用。
-    /// 参数 type：buff 种类（毒或强化）。参数 stacks：要加的层数，小于等于 0 时什么都不做。
-    /// 为什么同种 buff 要合并：毒是按层数计算的，两次施毒应该叠加成一摞，而不是两条独立的毒各跳一次。
+    /// 给玩家施加一个没有持续时间的 buff（例如蠕虫）。同种 buff 会把层数累加到原来的那条上。
+    /// 调用时机：卡牌效果施加蠕虫、或不需要持续回合的 buff 效果触发时，由 BattleManager 调用。
+    /// 参数 type：buff 种类（蠕虫或强化）。参数 stacks：要加的层数，小于等于 0 时什么都不做。
+    /// 为什么蠕虫这类要合并：蠕虫没有持续时间，只看总层数，两次施毒应该叠加成一摞，不能拆成两条各跳一次。
     /// </summary>
     public void AddBuff(BuffType type, int stacks)
+    {
+        AddBuff(type, stacks, -1);
+    }
+
+    /// <summary>
+    /// 给玩家施加一个 buff。有持续时间的 buff（turns >= 0，例如强化）每次施加都会新建一条独立记录，
+    /// 各条记录的剩余回合数分开计算、互不刷新；没有持续时间的 buff（turns = -1，例如蠕虫）仍然合并层数。
+    /// 调用时机：怪物对玩家施放负面效果时调用（例如给玩家施加 3 层蠕虫），或卡牌效果需要指定持续时间时调用。
+    /// 参数 type：buff 种类（蠕虫或强化）。参数 stacks：要加的层数，小于等于 0 时什么都不做。参数 turns：持续回合数，-1 表示不按回合消失。
+    /// 为什么有持续时间的 buff 要分开记：设计者要求“上回合加的 2 层强化剩 2 回合、这回合加的 1 层强化剩 3 回合，
+    /// 它们各自独立计算，旧的不会因为新的施加而被刷新延长”，所以每次施加都单独建一条，各自倒数。
+    /// </summary>
+    public void AddBuff(BuffType type, int stacks, int turns)
     {
         if (stacks <= 0)
         {
             return;
         }
 
-        BuffEntry existing = FindBuff(type);
-        if (existing != null)
+        // 只有没有持续时间的 buff 才合并（例如蠕虫）。有持续时间的 buff 要走下面的新建分支，保证持续时间各自独立。
+        if (turns < 0)
         {
-            existing.stacks += stacks;
-            return;
+            BuffEntry existing = FindBuff(type);
+            if (existing != null)
+            {
+                existing.stacks += stacks;
+                return;
+            }
         }
 
         buffs.Add(new BuffEntry
         {
             type = type,
             stacks = stacks,
+            remainingTurns = turns,
             appliedOrder = nextBuffOrder
         });
         nextBuffOrder++;

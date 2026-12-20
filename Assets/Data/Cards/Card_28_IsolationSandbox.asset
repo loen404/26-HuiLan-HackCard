@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_28_IsolationSandbox
+  m_EditorClassIdentifier: 
+  cardName: "\u9694\u79BB\u6C99\u7BB1"
+  description: "\u83B7\u5F97 12 \u70B9\u62A4\u76FE\uFF1B\u82E5\u6253\u51FA\u65F6\u4F60\u6CA1\u6709\u62A4\u76FE\uFF0C\u989D\u5916\u83B7\u5F97
+    4 \u70B9\u62A4\u76FE\uFF08\u5171 16 \u70B9\uFF09\u3002"
+  rarity: 1
+  computeCost: 2
+  bandwidthCost: 0
+  damage: 0
+  defense: 0
+  targetType: 0
+  effects:
+  - effectType: 1
+    amount: 12
+    summonHealth: 0
+    summonActions: 0
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 4
+    bonusCondition: 3
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 0
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 01000000
+  selfRetain: 0
+  oneTime: 0
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: 307a587610c523e4dba9ce3c161d9a7c, type: 3}

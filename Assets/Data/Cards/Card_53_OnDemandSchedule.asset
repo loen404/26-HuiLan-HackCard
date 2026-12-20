@@ -1,0 +1,47 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 68b26867cb22c884abe88d3d383cb77b, type: 3}
+  m_Name: Card_53_OnDemandSchedule
+  m_EditorClassIdentifier: 
+  cardName: "\u6309\u9700\u8C03\u5EA6"
+  description: "\u672C\u573A\u6218\u6597\u4F60\u6BCF\u6253\u51FA\u4E00\u5F20\u7A0B\u5E8F\uFF08\u4E0D\u5305\u62EC\u8FD9\u5F20\u7A0B\u5E8F\u81EA\u5DF1\uFF09\uFF0C\u53EC\u5524\u4E00\u4E2A\u653B\u51FB
+    2\u3001\u751F\u547D 3\u3001\u6301\u7EED 2 \u56DE\u5408\u7684\u5B50\u7EBF\u7A0B\uFF1B\u6BCF\u56DE\u5408\u6700\u591A\u89E6\u53D1
+    3 \u6B21\u3002\u3010\u4E00\u6B21\u6027\u3011"
+  rarity: 2
+  computeCost: 0
+  bandwidthCost: 2
+  damage: 0
+  defense: 0
+  targetType: 0
+  effects:
+  - effectType: 36
+    amount: 2
+    summonHealth: 3
+    summonActions: 2
+    durationTurns: 0
+    hitCount: 1
+    bonusAmount: 0
+    bonusCondition: 0
+    fallbackAmount: 0
+    secondTriggerKeepsStacks: 0
+    maxTriggersPerTurn: 3
+    oneTime: 0
+    everyTurns: 0
+    grantCard: {fileID: 0}
+    retain: 0
+    triggerOnlyOnPoison: 0
+    summonTaunt: 0
+  tags: 02000000
+  selfRetain: 0
+  oneTime: 1
+  notObtainable: 0
+  cardArt: {fileID: 21300000, guid: e2cce60068149634bbf4440b31fdb4df, type: 3}
